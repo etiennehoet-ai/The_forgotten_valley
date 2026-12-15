@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { createRandom } from '../utils/random';
-import { pathCenterX, TEMPLE_X, TEMPLE_Z, terrainHeight } from './terrainData';
+import { refreshInstances } from './meshUtils';
+import { isInsideBounds, pathCenterX, TEMPLE_X, TEMPLE_Z, terrainHeight } from './terrainData';
 
 /**
  * Low bush clumps along the path edges and around the temple plateau.
@@ -14,7 +15,6 @@ export function createBushes(): THREE.Group {
   const rng = createRandom(8123);
   const { count } = CONFIG.world.bushes;
   const { halfWidth } = CONFIG.world.path;
-  const { halfX } = CONFIG.world.bounds;
 
   const geometry = new THREE.IcosahedronGeometry(1, 1);
   const material = new THREE.MeshStandardMaterial({
@@ -50,7 +50,7 @@ export function createBushes(): THREE.Group {
       z = TEMPLE_Z + Math.sin(angle) * radius;
     }
 
-    if (Math.abs(x) > halfX - 2) continue;
+    if (!isInsideBounds(x, z, 2)) continue;
     const y = terrainHeight(x, z);
     if (y > 11) continue;
 
@@ -70,10 +70,7 @@ export function createBushes(): THREE.Group {
   }
 
   mesh.count = placed;
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) {
-    mesh.instanceColor.needsUpdate = true;
-  }
+  refreshInstances(mesh);
   group.add(mesh);
   return group;
 }

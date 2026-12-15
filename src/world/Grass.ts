@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config';
 import { createRandom } from '../utils/random';
-import { pathCenterX, TEMPLE_X, TEMPLE_Z, terrainHeight } from './terrainData';
+import { mergeParts, refreshInstances } from './meshUtils';
+import { distanceToPath, TEMPLE_X, TEMPLE_Z, terrainHeight } from './terrainData';
 
 /** Small tuft made of a few bent triangle blades. */
 function createTuftGeometry(): THREE.BufferGeometry {
@@ -35,14 +35,7 @@ function createTuftGeometry(): THREE.BufferGeometry {
     blades.push(blade);
   }
 
-  const merged = mergeGeometries(blades, false);
-  for (const blade of blades) {
-    blade.dispose();
-  }
-  if (!merged) {
-    throw new Error('Unable to build grass tuft geometry');
-  }
-  return merged;
+  return mergeParts(blades, 'Unable to build grass tuft geometry');
 }
 
 /**
@@ -62,20 +55,20 @@ export function createGrass(): THREE.Group {
   });
   const mesh = new THREE.InstancedMesh(geometry, material, tufts);
   mesh.name = 'GrassTufts';
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
   const { halfWidth } = CONFIG.world.path;
+  const { halfX, minZ, maxZ } = CONFIG.world.bounds;
   let placed = 0;
   let attempts = 0;
 
   while (placed < tufts && attempts < tufts * 8) {
     attempts++;
-    const x = rng.range(-36, 36);
-    const z = rng.range(-64, 42);
-    if (Math.abs(x - pathCenterX(z)) < halfWidth + 0.5) continue;
+    // Keep grass away from the steep outer slopes.
+    const x = rng.range(-(halfX - 14), halfX - 14);
+    const z = rng.range(minZ + 4, maxZ - 4);
+    if (distanceToPath(x, z) < halfWidth + 0.5) continue;
     // Keep the temple platform and stairs clear.
     if (Math.abs(x - TEMPLE_X) < 9.5 && Math.abs(z - TEMPLE_Z) < 7.5) continue;
     const y = terrainHeight(x, z);
@@ -94,10 +87,7 @@ export function createGrass(): THREE.Group {
   }
 
   mesh.count = placed;
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) {
-    mesh.instanceColor.needsUpdate = true;
-  }
+  refreshInstances(mesh);
   group.add(mesh);
   return group;
 }

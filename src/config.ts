@@ -81,9 +81,6 @@ export const CONFIG = {
       stalks: 320,
       clustersPerStalk: 5,
     },
-    trees: {
-      count: 9,
-    },
     bushes: {
       count: 72,
     },

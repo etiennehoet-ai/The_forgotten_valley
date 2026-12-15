@@ -16,20 +16,35 @@ export function pathCenterX(z: number): number {
 /**
  * Height of the path itself. It climbs smoothly from the spawn meadow to the temple plateau.
  */
-export function pathHeight(z: number): number {
+function pathHeight(z: number): number {
   return world.temple.floorY * smoothstep(26, -38, z);
 }
 
 export const TEMPLE_Z = world.temple.z;
 export const TEMPLE_X = pathCenterX(TEMPLE_Z);
 
+/** Horizontal distance from the path center line. */
+export function distanceToPath(x: number, z: number): number {
+  return Math.abs(x - pathCenterX(z));
+}
+
+/** Horizontal distance from the temple center. */
+export function distanceToTemple(x: number, z: number): number {
+  return Math.hypot(x - TEMPLE_X, z - TEMPLE_Z);
+}
+
+/** True when the point is inside the playable bounds, shrunk by margin on every side. */
+export function isInsideBounds(x: number, z: number, margin: number): boolean {
+  const { halfX, minZ, maxZ } = world.bounds;
+  return Math.abs(x) <= halfX - margin && z >= minZ + margin && z <= maxZ - margin;
+}
+
 /**
  * Terrain height at any world position. Shared by the visual mesh, the physics
  * heightfield, the object placement and the spawn point so everything stays aligned.
  */
 export function terrainHeight(x: number, z: number): number {
-  const pathX = pathCenterX(z);
-  const distanceToPath = Math.abs(x - pathX);
+  const pathDistance = distanceToPath(x, z);
   const pathY = pathHeight(z);
 
   const rolling =
@@ -37,12 +52,16 @@ export function terrainHeight(x: number, z: number): number {
     (valueNoise2D(x * 0.17 - 3.1, z * 0.17 + 5.3) - 0.5) * 0.6;
 
   // Gentle rolling ground near the path, calmer on the path itself.
-  const awayFromPath = smoothstep(world.path.halfWidth * 0.7, world.path.halfWidth * 2.6, distanceToPath);
+  const awayFromPath = smoothstep(
+    world.path.halfWidth * 0.7,
+    world.path.halfWidth * 2.6,
+    pathDistance,
+  );
   let height = pathY + rolling * (0.12 + 0.88 * awayFromPath);
 
   // Hills rising on both sides of the valley.
   const hills =
-    smoothstep(8, 30, distanceToPath) * (5 + 6 * valueNoise2D(x * 0.04 + 5.2, z * 0.04 + 9.4));
+    smoothstep(8, 30, pathDistance) * (5 + 6 * valueNoise2D(x * 0.04 + 5.2, z * 0.04 + 9.4));
   height += hills;
 
   // Outer rim that closes the valley.
@@ -56,9 +75,13 @@ export function terrainHeight(x: number, z: number): number {
 
   // Flat plateau for the temple.
   const temple = world.temple;
-  const templeDistance = Math.hypot(x - TEMPLE_X, z - temple.z);
   const plateau =
-    1 - smoothstep(temple.plateauRadius, temple.plateauRadius + temple.plateauBlend, templeDistance);
+    1 -
+    smoothstep(
+      temple.plateauRadius,
+      temple.plateauRadius + temple.plateauBlend,
+      distanceToTemple(x, z),
+    );
   height = lerp(height, temple.floorY, plateau);
 
   return height;

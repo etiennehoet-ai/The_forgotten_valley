@@ -3,7 +3,14 @@ import { CONFIG } from '../config';
 import type { Physics } from '../physics/Physics';
 import { valueNoise2D } from '../utils/math';
 import { createRandom } from '../utils/random';
-import { pathCenterX, TEMPLE_X, TEMPLE_Z, terrainHeight } from './terrainData';
+import {
+  distanceToTemple,
+  isInsideBounds,
+  pathCenterX,
+  TEMPLE_X,
+  TEMPLE_Z,
+  terrainHeight,
+} from './terrainData';
 
 interface RockVariant {
   geometry: THREE.BufferGeometry;
@@ -48,7 +55,6 @@ function createRockVariant(seed: number): RockVariant {
   }
 
   geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
   const points = new Float32Array(geometry.attributes.position.array);
   return { geometry, points };
 }
@@ -69,7 +75,7 @@ function buildSpecs(): RockSpec[] {
   const rng = createRandom(9151);
   const { halfWidth } = CONFIG.world.path;
   const { count } = CONFIG.world.rocks;
-  const { halfX, minZ, maxZ } = CONFIG.world.bounds;
+  const { maxZ } = CONFIG.world.bounds;
   const specs: RockSpec[] = [];
 
   const add = (x: number, z: number, scale: number, collider: boolean): void => {
@@ -98,7 +104,7 @@ function buildSpecs(): RockSpec[] {
     const x = TEMPLE_X + Math.cos(angle) * radius;
     const z = TEMPLE_Z + Math.sin(angle) * radius;
     const scale = rng.range(1.0, 1.7);
-    if (Math.abs(x) >= halfX - 2 || z <= minZ + 2) continue;
+    if (!isInsideBounds(x, z, 2)) continue;
     if (heightRange(x, z, 1.4 * scale) > 2.0 * scale) continue;
     add(x, z, scale, true);
   }
@@ -110,8 +116,8 @@ function buildSpecs(): RockSpec[] {
     const z = rng.range(-60, maxZ - 8);
     const side = rng.next() < 0.5 ? -1 : 1;
     const x = pathCenterX(z) + side * rng.range(12, 25);
-    if (Math.abs(x) > halfX - 3) continue;
-    if (Math.hypot(x - TEMPLE_X, z - TEMPLE_Z) < 18) continue;
+    if (!isInsideBounds(x, z, 3)) continue;
+    if (distanceToTemple(x, z) < 18) continue;
     const scale = rng.range(1.0, 2.1);
     if (heightRange(x, z, 1.3 * scale) > 2.0 * scale) continue;
     add(x, z, scale, true);

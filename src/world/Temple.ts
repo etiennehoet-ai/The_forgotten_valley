@@ -111,6 +111,21 @@ export function createTemple(physics: Physics): THREE.Group {
     }),
   };
 
+  const addMesh = (
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material,
+    x: number,
+    y: number,
+    z: number,
+  ): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+
   const addBox = (
     material: THREE.Material,
     width: number,
@@ -119,13 +134,8 @@ export function createTemple(physics: Physics): THREE.Group {
     x: number,
     y: number,
     z: number,
-  ): THREE.Mesh => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
-    mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-    return mesh;
+  ): void => {
+    addMesh(new THREE.BoxGeometry(width, height, depth), material, x, y, z);
   };
 
   // --- Platform and front stairs ---
@@ -162,7 +172,15 @@ export function createTemple(physics: Physics): THREE.Group {
     const stepTop = floorY + platformH - stepHeight * (k - 1);
     const stepHeightActual = stepTop - floorY;
     const z = cz + platformHalfD + stepDepth * (k - 0.5);
-    addBox(materials.stone, stepWidth, stepHeightActual, stepDepth, cx, floorY + stepHeightActual / 2, z);
+    addBox(
+      materials.stone,
+      stepWidth,
+      stepHeightActual,
+      stepDepth,
+      cx,
+      floorY + stepHeightActual / 2,
+      z,
+    );
     physics.addCuboid(
       cx,
       floorY + stepHeightActual / 2,
@@ -176,7 +194,9 @@ export function createTemple(physics: Physics): THREE.Group {
   // --- Hall frame ---
   const hallCenterZ = cz - 0.6;
   const columnHeight = 4.4;
-  const columnXs = [-5.2, -1.9, 1.9, 5.2];
+  const sideX = 5.2;
+  const doorHalfWidth = 1.6;
+  const columnXs = [-sideX, -1.9, 1.9, sideX];
   const frontColumnZ = hallCenterZ + 3.3;
   const backColumnZ = hallCenterZ - 3.4;
   const frontWallZ = hallCenterZ + 3.15;
@@ -187,17 +207,8 @@ export function createTemple(physics: Physics): THREE.Group {
   plinthGeometry.translate(0, 0.13, 0);
 
   const addColumn = (x: number, z: number): void => {
-    const column = new THREE.Mesh(columnGeometry, materials.woodRed);
-    column.position.set(x, topY, z);
-    column.castShadow = true;
-    column.receiveShadow = true;
-
-    const plinth = new THREE.Mesh(plinthGeometry, materials.stoneDark);
-    plinth.position.set(x, topY, z);
-    plinth.castShadow = true;
-    plinth.receiveShadow = true;
-
-    group.add(column, plinth);
+    addMesh(columnGeometry, materials.woodRed, x, topY, z);
+    addMesh(plinthGeometry, materials.stoneDark, x, topY, z);
     physics.addCylinder(x, topY + columnHeight / 2, z, 0.28, columnHeight / 2);
   };
 
@@ -205,15 +216,15 @@ export function createTemple(physics: Physics): THREE.Group {
     addColumn(cx + offsetX, frontColumnZ);
     addColumn(cx + offsetX, backColumnZ);
   }
-  addColumn(cx - 5.2, hallCenterZ);
-  addColumn(cx + 5.2, hallCenterZ);
+  addColumn(cx - sideX, hallCenterZ);
+  addColumn(cx + sideX, hallCenterZ);
 
   // Lintel beams around the top of the columns.
   const lintelY = topY + columnHeight - 0.08;
   for (const z of [frontColumnZ, backColumnZ]) {
     addBox(materials.woodRed, 11.0, 0.4, 0.34, cx, lintelY, z);
   }
-  for (const x of [-5.2, 5.2]) {
+  for (const x of [-sideX, sideX]) {
     addBox(materials.woodDark, 0.34, 0.4, 7.1, cx + x, lintelY, hallCenterZ);
   }
 
@@ -221,19 +232,19 @@ export function createTemple(physics: Physics): THREE.Group {
   const bracketGeometry = new THREE.BoxGeometry(0.34, 0.36, 0.5);
   for (const z of [frontColumnZ, backColumnZ]) {
     for (let i = -5; i <= 5; i++) {
-      const bracket = new THREE.Mesh(bracketGeometry, materials.woodWarm);
-      bracket.position.set(cx + i * 1.04, topY + 4.72, z);
-      bracket.castShadow = true;
-      group.add(bracket);
+      addMesh(bracketGeometry, materials.woodWarm, cx + i * 1.04, topY + 4.72, z);
     }
   }
-  for (const x of [-5.2, 5.2]) {
+  for (const x of [-sideX, sideX]) {
     for (let i = -3; i <= 3; i++) {
-      const bracket = new THREE.Mesh(bracketGeometry, materials.woodWarm);
-      bracket.position.set(cx + x, topY + 4.72, hallCenterZ + i * 1.04);
+      const bracket = addMesh(
+        bracketGeometry,
+        materials.woodWarm,
+        cx + x,
+        topY + 4.72,
+        hallCenterZ + i * 1.04,
+      );
       bracket.rotation.y = Math.PI / 2;
-      bracket.castShadow = true;
-      group.add(bracket);
     }
   }
 
@@ -247,30 +258,29 @@ export function createTemple(physics: Physics): THREE.Group {
     y: number,
     z: number,
     material: THREE.Material,
-    solid: boolean,
   ): void => {
     addBox(material, width, wallHeight, depth, x, y, z);
-    if (solid) {
-      physics.addCuboid(x, y, z, width / 2, wallHeight / 2, depth / 2);
-    }
+    physics.addCuboid(x, y, z, width / 2, wallHeight / 2, depth / 2);
   };
 
-  addWall(10.4, 0.3, cx, wallCenterY, backColumnZ, materials.woodDark, true);
+  addWall(10.4, 0.3, cx, wallCenterY, backColumnZ, materials.woodDark);
   const sideWallCenterZ = (frontWallZ + backColumnZ) / 2;
   const sideWallDepth = frontWallZ - backColumnZ;
-  addWall(0.3, sideWallDepth, cx - 5.2, wallCenterY, sideWallCenterZ, materials.woodDark, true);
-  addWall(0.3, sideWallDepth, cx + 5.2, wallCenterY, sideWallCenterZ, materials.woodDark, true);
-  addWall(3.6, 0.26, cx - 3.4, wallCenterY, frontWallZ, materials.woodDark, true);
-  addWall(3.6, 0.26, cx + 3.4, wallCenterY, frontWallZ, materials.woodDark, true);
+  addWall(0.3, sideWallDepth, cx - sideX, wallCenterY, sideWallCenterZ, materials.woodDark);
+  addWall(0.3, sideWallDepth, cx + sideX, wallCenterY, sideWallCenterZ, materials.woodDark);
+  const frontPanelWidth = sideX - doorHalfWidth;
+  const frontPanelCenterX = (sideX + doorHalfWidth) / 2;
+  addWall(frontPanelWidth, 0.26, cx - frontPanelCenterX, wallCenterY, frontWallZ, materials.woodDark);
+  addWall(frontPanelWidth, 0.26, cx + frontPanelCenterX, wallCenterY, frontWallZ, materials.woodDark);
   // Door header above the opening (no collider needed: it is above the player).
-  addBox(materials.woodRed, 3.2, 0.8, 0.26, cx, topY + 3.8, frontWallZ);
+  addBox(materials.woodRed, doorHalfWidth * 2, 0.8, 0.26, cx, topY + 3.8, frontWallZ);
 
   // Gold plaque above the door.
   addBox(materials.gold, 1.7, 0.55, 0.08, cx, topY + 4.32, frontColumnZ + 0.22);
 
   // --- Roofs ---
   const lowerEaveY = topY + 4.55;
-  const lowerRoof = new THREE.Mesh(
+  addMesh(
     createHipRoofGeometry({
       halfWidth: 7.9,
       halfDepth: 5.6,
@@ -283,18 +293,17 @@ export function createTemple(physics: Physics): THREE.Group {
       segmentsZ: 24,
     }),
     materials.roof,
+    cx,
+    lowerEaveY,
+    hallCenterZ,
   );
-  lowerRoof.position.set(cx, lowerEaveY, hallCenterZ);
-  lowerRoof.castShadow = true;
-  lowerRoof.receiveShadow = true;
-  group.add(lowerRoof);
 
   // Upper storey band between the two roofs.
   addBox(materials.woodDark, 10.0, 1.35, 5.2, cx, topY + 6.675, hallCenterZ);
   addBox(materials.woodRed, 10.16, 0.18, 5.36, cx, topY + 6.8, hallCenterZ);
 
   const upperEaveY = topY + 7.35;
-  const upperRoof = new THREE.Mesh(
+  addMesh(
     createHipRoofGeometry({
       halfWidth: 6.3,
       halfDepth: 4.0,
@@ -307,35 +316,35 @@ export function createTemple(physics: Physics): THREE.Group {
       segmentsZ: 20,
     }),
     materials.roof,
+    cx,
+    upperEaveY,
+    hallCenterZ,
   );
-  upperRoof.position.set(cx, upperEaveY, hallCenterZ);
-  upperRoof.castShadow = true;
-  upperRoof.receiveShadow = true;
-  group.add(upperRoof);
 
   // Ridge beam, finials and central ornament.
   const ridgeY = upperEaveY + 1.9;
-  const ridgeBeam = new THREE.Mesh(
+  const ridgeBeam = addMesh(
     new THREE.CylinderGeometry(0.16, 0.16, 8.4, 8),
     materials.roofDark,
+    cx,
+    ridgeY + 0.06,
+    hallCenterZ,
   );
   ridgeBeam.rotation.z = Math.PI / 2;
-  ridgeBeam.position.set(cx, ridgeY + 0.06, hallCenterZ);
-  ridgeBeam.castShadow = true;
-  group.add(ridgeBeam);
 
   const finialGeometry = new THREE.ConeGeometry(0.2, 0.8, 6);
   finialGeometry.translate(0, 0.4, 0);
   for (const side of [-1, 1]) {
-    const finial = new THREE.Mesh(finialGeometry, materials.gold);
-    finial.position.set(cx + side * 4.2, ridgeY + 0.12, hallCenterZ);
+    const finial = addMesh(
+      finialGeometry,
+      materials.gold,
+      cx + side * 4.2,
+      ridgeY + 0.12,
+      hallCenterZ,
+    );
     finial.rotation.z = -side * 0.5;
-    finial.castShadow = true;
-    group.add(finial);
   }
-  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), materials.gold);
-  orb.position.set(cx, ridgeY + 0.32, hallCenterZ);
-  group.add(orb);
+  addMesh(new THREE.SphereGeometry(0.22, 10, 8), materials.gold, cx, ridgeY + 0.32, hallCenterZ);
 
   // --- Lanterns on the front porch ---
   const lanternBodyGeometry = new THREE.SphereGeometry(0.3, 12, 10);
@@ -346,20 +355,10 @@ export function createTemple(physics: Physics): THREE.Group {
   for (const side of [-1, 1]) {
     const lx = cx + side * 2.7;
     const lz = frontColumnZ + 0.05;
-
-    const cord = new THREE.Mesh(cordGeometry, materials.woodDark);
-    cord.position.set(lx, topY + 3.85, lz);
-
-    const body = new THREE.Mesh(lanternBodyGeometry, materials.lantern);
-    body.position.set(lx, topY + 3.3, lz);
-
-    const capTop = new THREE.Mesh(capGeometry, materials.gold);
-    capTop.position.set(lx, topY + 3.56, lz);
-
-    const capBottom = new THREE.Mesh(capGeometry, materials.gold);
-    capBottom.position.set(lx, topY + 3.04, lz);
-
-    group.add(cord, body, capTop, capBottom);
+    addMesh(cordGeometry, materials.woodDark, lx, topY + 3.85, lz);
+    addMesh(lanternBodyGeometry, materials.lantern, lx, topY + 3.3, lz);
+    addMesh(capGeometry, materials.gold, lx, topY + 3.56, lz);
+    addMesh(capGeometry, materials.gold, lx, topY + 3.04, lz);
   }
 
   return group;

@@ -2,7 +2,6 @@ export interface SeededRandom {
   next(): number;
   range(min: number, max: number): number;
   int(min: number, max: number): number;
-  pick<T>(items: readonly T[]): T;
 }
 
 /**
@@ -24,6 +23,5 @@ export function createRandom(seed: number): SeededRandom {
     next,
     range: (min, max) => min + (max - min) * next(),
     int: (min, max) => Math.floor(min + (max - min + 1) * next()),
-    pick: (items) => items[Math.floor(next() * items.length)],
   };
 }

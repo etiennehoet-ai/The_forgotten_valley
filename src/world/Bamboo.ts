@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config';
 import { createRandom } from '../utils/random';
-import { pathCenterX, TEMPLE_X, TEMPLE_Z, terrainHeight } from './terrainData';
+import { mergeParts, refreshInstances } from './meshUtils';
+import { distanceToTemple, isInsideBounds, pathCenterX, terrainHeight } from './terrainData';
 
 interface Grove {
   zMin: number;
@@ -44,14 +44,7 @@ function createLeafSprigGeometry(): THREE.BufferGeometry {
     blades.push(blade);
   }
 
-  const merged = mergeGeometries(blades, false);
-  for (const blade of blades) {
-    blade.dispose();
-  }
-  if (!merged) {
-    throw new Error('Unable to build bamboo leaf geometry');
-  }
-  return merged;
+  return mergeParts(blades, 'Unable to build bamboo leaf geometry');
 }
 
 /**
@@ -64,7 +57,6 @@ export function createBamboo(): THREE.Group {
 
   const rng = createRandom(5271);
   const { stalks: stalkCount, clustersPerStalk } = CONFIG.world.bamboo;
-  const { minZ, maxZ, halfX } = CONFIG.world.bounds;
   const stalks: Stalk[] = [];
 
   let attempts = 0;
@@ -72,10 +64,9 @@ export function createBamboo(): THREE.Group {
     attempts++;
     const grove = GROVES[rng.int(0, GROVES.length - 1)];
     const z = rng.range(grove.zMin, grove.zMax);
-    if (z < minZ + 2 || z > maxZ - 2) continue;
     const x = pathCenterX(z) + grove.side * rng.range(grove.near, grove.far);
-    if (Math.abs(x) > halfX - 3) continue;
-    if (Math.hypot(x - TEMPLE_X, z - TEMPLE_Z) < 18) continue;
+    if (!isInsideBounds(x, z, 3)) continue;
+    if (distanceToTemple(x, z) < 18) continue;
     const groundY = terrainHeight(x, z);
     if (groundY > 11.5) continue;
 
@@ -151,15 +142,7 @@ export function createBamboo(): THREE.Group {
     }
   });
 
-  stalkMesh.instanceMatrix.needsUpdate = true;
-  leafMesh.instanceMatrix.needsUpdate = true;
-  if (stalkMesh.instanceColor) {
-    stalkMesh.instanceColor.needsUpdate = true;
-  }
-  if (leafMesh.instanceColor) {
-    leafMesh.instanceColor.needsUpdate = true;
-  }
-
+  refreshInstances(stalkMesh, leafMesh);
   group.add(stalkMesh, leafMesh);
   return group;
 }

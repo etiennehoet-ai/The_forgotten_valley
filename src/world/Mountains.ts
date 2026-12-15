@@ -3,6 +3,15 @@ import { CONFIG } from '../config';
 import { valueNoise2D } from '../utils/math';
 import { createRandom } from '../utils/random';
 
+interface MountainRing {
+  count: number;
+  seed: number;
+  distance: readonly [number, number];
+  radius: readonly [number, number];
+  height: readonly [number, number];
+  material: THREE.Material;
+}
+
 /**
  * Jagged low-poly mountain: rings of vertices from the base up to a single peak.
  */
@@ -76,36 +85,40 @@ export function createMountains(): THREE.Group {
     side: THREE.DoubleSide,
   });
 
-  const addRing = (
-    count: number,
-    seed: number,
-    distanceMin: number,
-    distanceMax: number,
-    radiusMin: number,
-    radiusMax: number,
-    heightMin: number,
-    heightMax: number,
-    material: THREE.Material,
-  ): void => {
-    const rng = createRandom(seed);
-    for (let i = 0; i < count; i++) {
-      const angle = (i / count) * Math.PI * 2 + rng.range(-0.12, 0.12);
-      const distance = rng.range(distanceMin, distanceMax);
-      const geometry = createMountainGeometry(
-        rng.range(radiusMin, radiusMax),
-        rng.range(heightMin, heightMax),
-        seed + i * 17.3,
-      );
-      const mesh = new THREE.Mesh(geometry, material);
+  const rings: readonly MountainRing[] = [
+    {
+      count: nearCount,
+      seed: 4107,
+      distance: [92, 112],
+      radius: [28, 42],
+      height: [24, 38],
+      material: nearMaterial,
+    },
+    {
+      count: farCount,
+      seed: 9203,
+      distance: [150, 195],
+      radius: [42, 62],
+      height: [46, 74],
+      material: farMaterial,
+    },
+  ];
+
+  for (const ring of rings) {
+    const rng = createRandom(ring.seed);
+    for (let i = 0; i < ring.count; i++) {
+      const angle = (i / ring.count) * Math.PI * 2 + rng.range(-0.12, 0.12);
+      const distance = rng.range(ring.distance[0], ring.distance[1]);
+      const radius = rng.range(ring.radius[0], ring.radius[1]);
+      const height = rng.range(ring.height[0], ring.height[1]);
+      const geometry = createMountainGeometry(radius, height, ring.seed + i * 17.3);
+      const mesh = new THREE.Mesh(geometry, ring.material);
       mesh.position.set(Math.cos(angle) * distance, -4, centerZ + Math.sin(angle) * distance);
       mesh.rotation.y = rng.range(0, Math.PI * 2);
       mesh.name = 'Mountain';
       group.add(mesh);
     }
-  };
-
-  addRing(nearCount, 4107, 92, 112, 28, 42, 24, 38, nearMaterial);
-  addRing(farCount, 9203, 150, 195, 42, 62, 46, 74, farMaterial);
+  }
 
   return group;
 }

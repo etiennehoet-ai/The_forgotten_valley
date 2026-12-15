@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { createRandom } from '../utils/random';
+import { refreshInstances } from './meshUtils';
 import { pathCenterX, terrainHeight } from './terrainData';
 
 /**
@@ -14,8 +15,8 @@ export function createPath(): THREE.Group {
   const { flagstoneSpacing, startZ } = CONFIG.world.path;
   const endZ = CONFIG.world.temple.z + 6.7;
   const rows = Math.floor((startZ - endZ) / flagstoneSpacing) + 1;
-  const stonesPerRow = 2;
-  const count = rows * stonesPerRow;
+  const columnSides = [-1, 1] as const;
+  const count = rows * columnSides.length;
 
   const geometry = new THREE.CylinderGeometry(0.5, 0.5, 0.12, 7);
   const material = new THREE.MeshStandardMaterial({
@@ -25,7 +26,6 @@ export function createPath(): THREE.Group {
   });
   const mesh = new THREE.InstancedMesh(geometry, material, count);
   mesh.name = 'Flagstones';
-  mesh.castShadow = false;
   mesh.receiveShadow = true;
 
   const rng = createRandom(7319);
@@ -36,10 +36,9 @@ export function createPath(): THREE.Group {
   for (let row = 0; row < rows; row++) {
     const z = startZ - row * flagstoneSpacing;
     const centerX = pathCenterX(z);
-    for (let column = 0; column < stonesPerRow; column++) {
-      const side = column === 0 ? -1 : 1;
+    for (const side of columnSides) {
       const x = centerX + side * 0.66 + rng.range(-0.14, 0.14);
-      const stoneZ = z + rng.range(-0.12, 0.12) + (column === 0 ? 0 : flagstoneSpacing * 0.35);
+      const stoneZ = z + rng.range(-0.12, 0.12) + (side > 0 ? flagstoneSpacing * 0.35 : 0);
       const y = terrainHeight(x, stoneZ) + 0.02;
 
       dummy.position.set(x, y, stoneZ);
@@ -54,10 +53,7 @@ export function createPath(): THREE.Group {
     }
   }
 
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) {
-    mesh.instanceColor.needsUpdate = true;
-  }
+  refreshInstances(mesh);
   group.add(mesh);
   return group;
 }

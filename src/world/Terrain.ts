@@ -4,8 +4,8 @@ import type { Physics } from '../physics/Physics';
 import { smoothstep, valueNoise2D } from '../utils/math';
 import {
   buildHeightfieldData,
-  pathCenterX,
-  TEMPLE_X,
+  distanceToPath,
+  distanceToTemple,
   TEMPLE_Z,
   terrainHeight,
 } from './terrainData';
@@ -28,7 +28,7 @@ export function createTerrain(physics: Physics): THREE.Group {
   physics.addHeightfield(segments, heights, size);
   addBoundaryWalls(physics);
 
-  group.add(createTerrainMesh(size, segments));
+  group.add(createTerrainMesh(size, segments, heights));
   return group;
 }
 
@@ -44,7 +44,7 @@ function addBoundaryWalls(physics: Physics): void {
   physics.addCuboid(0, halfHeight, maxZ, halfX, halfHeight, 0.5);
 }
 
-function createTerrainMesh(size: number, segments: number): THREE.Mesh {
+function createTerrainMesh(size: number, segments: number, heights: Float32Array): THREE.Mesh {
   const line = segments + 1;
   const vertexCount = line * line;
   const positions = new Float32Array(vertexCount * 3);
@@ -59,8 +59,8 @@ function createTerrainMesh(size: number, segments: number): THREE.Mesh {
     const x = (ix / segments - 0.5) * size;
     for (let iz = 0; iz < line; iz++) {
       const z = (iz / segments - 0.5) * size;
-      const y = terrainHeight(x, z);
       const index = ix * line + iz;
+      const y = heights[index];
       positions[index * 3] = x;
       positions[index * 3 + 1] = y;
       positions[index * 3 + 2] = z;
@@ -84,13 +84,12 @@ function createTerrainMesh(size: number, segments: number): THREE.Mesh {
       // Dirt only along the real path, not on the cliff behind the temple.
       const pathMask =
         smoothstep(TEMPLE_Z - 7.5, TEMPLE_Z - 4.5, z) * (1 - smoothstep(startZ + 2, startZ + 8, z));
-      const distanceToPath = Math.abs(x - pathCenterX(z));
       const dirtBlend =
-        (1 - smoothstep(halfWidth * 0.9, halfWidth + 1.3, distanceToPath)) * pathMask;
+        (1 - smoothstep(halfWidth * 0.9, halfWidth + 1.3, distanceToPath(x, z))) * pathMask;
       color.lerp(DIRT, dirtBlend * 0.85);
 
-      const templeDistance = Math.hypot(x - TEMPLE_X, z - TEMPLE_Z);
-      const courtyardBlend = 1 - smoothstep(plateauRadius - 0.5, plateauRadius + 2.5, templeDistance);
+      const courtyardBlend =
+        1 - smoothstep(plateauRadius - 0.5, plateauRadius + 2.5, distanceToTemple(x, z));
       color.lerp(COURTYARD, courtyardBlend * 0.5);
 
       colors[index * 3] = color.r;

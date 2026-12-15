@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CONFIG } from '../config';
 import type { Physics } from '../physics/Physics';
 import { clamp } from '../utils/math';
 import { createRandom } from '../utils/random';
+import { mergeParts } from './meshUtils';
 import { pathCenterX, terrainHeight } from './terrainData';
 
 interface TreeVariant {
@@ -49,13 +48,7 @@ function createTreeVariant(seed: number): TreeVariant {
     trunkParts.push(branch);
   }
 
-  const trunkGeometry = mergeGeometries(trunkParts, false);
-  for (const part of trunkParts) {
-    part.dispose();
-  }
-  if (!trunkGeometry) {
-    throw new Error('Unable to build tree trunk geometry');
-  }
+  const trunkGeometry = mergeParts(trunkParts, 'Unable to build tree trunk geometry');
 
   // Canopy made of overlapping flattened icosahedron blobs.
   const canopyParts: THREE.BufferGeometry[] = [];
@@ -72,13 +65,7 @@ function createTreeVariant(seed: number): TreeVariant {
     canopyParts.push(blob);
   }
 
-  const canopyGeometry = mergeGeometries(canopyParts, false);
-  for (const part of canopyParts) {
-    part.dispose();
-  }
-  if (!canopyGeometry) {
-    throw new Error('Unable to build tree canopy geometry');
-  }
+  const canopyGeometry = mergeParts(canopyParts, 'Unable to build tree canopy geometry');
 
   // Vertical color gradient: darker under the canopy, lighter on top.
   const position = canopyGeometry.attributes.position;
@@ -95,7 +82,6 @@ function createTreeVariant(seed: number): TreeVariant {
   }
   canopyGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   canopyGeometry.computeVertexNormals();
-  canopyGeometry.computeBoundingSphere();
 
   return { trunk: trunkGeometry, canopy: canopyGeometry };
 }
@@ -120,31 +106,30 @@ export function createTrees(physics: Physics): THREE.Group {
   });
 
   const rng = createRandom(4471);
-  const spots = TREE_SPOTS.slice(0, CONFIG.world.trees.count);
 
-  for (const spot of spots) {
+  for (const spot of TREE_SPOTS) {
     const variant = variants[spot.variant % variants.length];
     const x = pathCenterX(spot.z) + spot.side * spot.offset;
     const y = terrainHeight(x, spot.z) - 0.1;
     const yaw = rng.range(0, Math.PI * 2);
 
-    const trunk = new THREE.Mesh(variant.trunk, trunkMaterial);
-    trunk.position.set(x, y, spot.z);
-    trunk.rotation.y = yaw;
-    trunk.scale.setScalar(spot.scale);
-    trunk.castShadow = true;
-    trunk.receiveShadow = true;
-    trunk.name = 'TreeTrunk';
+    const addPart = (
+      geometry: THREE.BufferGeometry,
+      material: THREE.Material,
+      name: string,
+    ): void => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, y, spot.z);
+      mesh.rotation.y = yaw;
+      mesh.scale.setScalar(spot.scale);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.name = name;
+      group.add(mesh);
+    };
 
-    const canopy = new THREE.Mesh(variant.canopy, canopyMaterial);
-    canopy.position.copy(trunk.position);
-    canopy.rotation.y = yaw;
-    canopy.scale.setScalar(spot.scale);
-    canopy.castShadow = true;
-    canopy.receiveShadow = true;
-    canopy.name = 'TreeCanopy';
-
-    group.add(trunk, canopy);
+    addPart(variant.trunk, trunkMaterial, 'TreeTrunk');
+    addPart(variant.canopy, canopyMaterial, 'TreeCanopy');
     physics.addCylinder(x, y + 1.7 * spot.scale, spot.z, 0.36 * spot.scale, 1.7 * spot.scale);
   }
 

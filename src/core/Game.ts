@@ -41,7 +41,11 @@ export class Game {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(CONFIG.scene.backgroundColor);
-    this.scene.fog = new THREE.Fog(CONFIG.world.fog.color, CONFIG.world.fog.near, CONFIG.world.fog.far);
+    this.scene.fog = new THREE.Fog(
+      CONFIG.world.fog.color,
+      CONFIG.world.fog.near,
+      CONFIG.world.fog.far,
+    );
 
     this.camera = new THREE.PerspectiveCamera(
       CONFIG.camera.fov,
