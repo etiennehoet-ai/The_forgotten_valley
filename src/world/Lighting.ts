@@ -1,11 +1,17 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
 
+export interface Lighting {
+  group: THREE.Group;
+  sun: THREE.DirectionalLight;
+  /** Moves the sun and its shadow area with the player. */
+  update(focus: THREE.Vector3): void;
+}
+
 /**
- * Builds the provisional lighting for Iteration 01:
- * a sky/ground fill light and one directional sun with shadows.
+ * Provisional lighting: a sky/ground fill light and one directional sun with shadows.
  */
-export function createLighting(): THREE.Group {
+export function createLighting(): Lighting {
   const group = new THREE.Group();
   group.name = 'Lighting';
 
@@ -19,7 +25,6 @@ export function createLighting(): THREE.Group {
   group.add(skyLight);
 
   const sun = new THREE.DirectionalLight(sunConfig.color, sunConfig.intensity);
-  sun.position.set(...sunConfig.position);
   sun.castShadow = true;
   sun.shadow.mapSize.set(sunConfig.shadowMapSize, sunConfig.shadowMapSize);
   sun.shadow.camera.near = 1;
@@ -30,7 +35,17 @@ export function createLighting(): THREE.Group {
   sun.shadow.camera.bottom = -sunConfig.shadowArea;
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.02;
-  group.add(sun);
+  group.add(sun, sun.target);
 
-  return group;
+  const offset = new THREE.Vector3(...sunConfig.offset);
+
+  return {
+    group,
+    sun,
+    update(focus: THREE.Vector3): void {
+      sun.target.position.copy(focus);
+      sun.position.copy(focus).add(offset);
+      sun.target.updateMatrixWorld();
+    },
+  };
 }

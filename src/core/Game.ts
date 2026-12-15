@@ -1,20 +1,41 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
-import { Renderer } from './Renderer';
+import { Player } from '../player/Player';
+import { PlayerController } from '../player/PlayerController';
+import { ThirdPersonCamera } from '../player/ThirdPersonCamera';
+import type { Physics } from '../physics/Physics';
+import { Ui } from '../ui/Ui';
 import { createEnvironment } from '../world/Environment';
-import { createLighting } from '../world/Lighting';
+import { createLighting, type Lighting } from '../world/Lighting';
+import { Input, type LookMode } from './Input';
+import { Renderer } from './Renderer';
+
+const MAX_DELTA = 0.05;
 
 /**
- * Owns the scene, the camera and the render loop.
+ * Owns the scene, the camera, the player and the render loop.
  */
 export class Game {
   private readonly container: HTMLElement;
   private readonly renderer: Renderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
+  private readonly lighting: Lighting;
+  private readonly physics: Physics;
+  private readonly input: Input;
+  private readonly player: Player;
+  private readonly controller: PlayerController;
+  private readonly thirdPerson: ThirdPersonCamera;
+  private readonly ui: Ui;
+  private started = false;
+  private paused = true;
+  private pointerLockUnavailable = false;
+  private dragLookFallback = false;
+  private lastTime = 0;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, physics: Physics) {
     this.container = container;
+    this.physics = physics;
     this.renderer = new Renderer(container);
 
     this.scene = new THREE.Scene();
@@ -26,21 +47,51 @@ export class Game {
       CONFIG.camera.near,
       CONFIG.camera.far,
     );
-    this.camera.position.set(...CONFIG.camera.position);
-    this.camera.lookAt(...CONFIG.camera.target);
 
-    this.scene.add(createLighting(), createEnvironment());
+    this.lighting = createLighting();
+    this.scene.add(this.lighting.group, createEnvironment(physics));
 
+    // Updates the physics query structures before the camera ray casts.
+    physics.step();
+
+    const spawn = new THREE.Vector3(...CONFIG.player.spawnPosition);
+    this.player = new Player();
+    this.scene.add(this.player.object);
+
+    this.input = new Input(this.renderer.webgl.domElement);
+    this.controller = new PlayerController(this.player, physics, spawn);
+    this.thirdPerson = new ThirdPersonCamera(
+      this.camera,
+      this.input,
+      physics,
+      this.controller.character.body,
+      spawn,
+    );
+
+    this.ui = new Ui({
+      onStart: () => this.beginExploration(),
+      onResume: () => this.beginExploration(),
+    });
+    this.ui.showStart();
+
+    document.addEventListener('pointerlockchange', this.handlePointerLockChange);
+    window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('resize', this.handleResize);
+
+    this.lighting.update(this.controller.position);
+    this.render();
   }
 
   start(): void {
-    this.renderer.webgl.setAnimationLoop(this.render);
+    this.renderer.webgl.setAnimationLoop(this.tick);
   }
 
   dispose(): void {
     this.renderer.webgl.setAnimationLoop(null);
+    document.removeEventListener('pointerlockchange', this.handlePointerLockChange);
+    window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('resize', this.handleResize);
+    this.input.dispose();
 
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) {
@@ -53,7 +104,98 @@ export class Game {
     });
 
     this.renderer.dispose();
+    this.physics.dispose();
   }
+
+  private beginExploration(): void {
+    const canvas = this.renderer.webgl.domElement;
+
+    if (this.pointerLockUnavailable || typeof canvas.requestPointerLock !== 'function') {
+      this.pointerLockUnavailable = true;
+      this.activatePlaying('drag');
+      return;
+    }
+
+    try {
+      const result = canvas.requestPointerLock() as unknown;
+      if (result instanceof Promise) {
+        result.catch((error: unknown) => this.handlePointerLockFailure(error));
+      } else {
+        // Older API without promise: fall back if the lock did not happen shortly after the click.
+        window.setTimeout(() => {
+          if (!this.started && !this.input.pointerLocked) {
+            this.pointerLockUnavailable = true;
+            this.activatePlaying('drag');
+          }
+        }, 800);
+      }
+    } catch (error) {
+      this.handlePointerLockFailure(error);
+    }
+  }
+
+  private handlePointerLockFailure(error: unknown): void {
+    // NotAllowedError is transient (re-locking too soon after Escape, missing user gesture):
+    // the start/pause screen simply stays visible so the player can click again.
+    // Any other refusal means this page context cannot use pointer lock (for example an
+    // embedded browser reporting SecurityError or WrongDocumentError): switch to drag look.
+    const transient = error instanceof DOMException && error.name === 'NotAllowedError';
+    if (!transient) {
+      this.pointerLockUnavailable = true;
+      this.activatePlaying('drag');
+    }
+  }
+
+  private activatePlaying(lookMode: LookMode): void {
+    this.dragLookFallback = lookMode === 'drag';
+    this.input.setDragLook(this.dragLookFallback);
+    this.started = true;
+    this.paused = false;
+    this.input.clear();
+    this.input.setCapture(true);
+    this.lastTime = performance.now();
+    this.ui.showPlaying(lookMode);
+  }
+
+  private pause(): void {
+    this.paused = true;
+    this.input.setCapture(false);
+    if (this.started) {
+      this.ui.showPause();
+    }
+  }
+
+  private readonly handlePointerLockChange = (): void => {
+    if (this.input.pointerLocked) {
+      this.activatePlaying('pointer');
+    } else if (!this.dragLookFallback) {
+      this.pause();
+    }
+  };
+
+  private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    // In drag-look mode, Escape is not handled by the browser, so the game handles it.
+    if (event.code === 'Escape' && this.started && !this.paused && !this.input.pointerLocked) {
+      this.pause();
+    }
+  };
+
+  private readonly tick = (): void => {
+    const now = performance.now();
+    const dt = Math.min((now - this.lastTime) / 1000, MAX_DELTA);
+    this.lastTime = now;
+
+    if (!this.paused) {
+      this.controller.update(dt, this.input, this.thirdPerson.yawAngle);
+      this.thirdPerson.update(dt, this.controller.position);
+      // Hide the model when the camera is squeezed very close to the character.
+      this.player.object.visible =
+        this.thirdPerson.distanceToFocus > CONFIG.camera.hidePlayerDistance;
+      this.lighting.update(this.controller.position);
+    }
+
+    this.render();
+  };
 
   private readonly render = (): void => {
     this.renderer.webgl.render(this.scene, this.camera);

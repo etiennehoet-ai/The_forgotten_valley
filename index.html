@@ -7,6 +7,39 @@
   </head>
   <body>
     <div id="app"></div>
+
+    <div id="start-screen" class="overlay">
+      <div class="panel">
+        <p class="eyebrow">Itération 02 · Sous-étape 02.1</p>
+        <h1>The Forgotten Valley</h1>
+        <p class="subtitle">Personnage provisoire, caméra troisième personne et déplacements.</p>
+        <button id="start-button" class="primary-button" type="button">
+          Commencer l'exploration
+        </button>
+        <ul class="controls-list">
+          <li><span class="keys">Z Q S D</span> se déplacer</li>
+          <li><span class="keys">Souris</span> regarder autour</li>
+          <li><span class="keys">Maj</span> courir</li>
+          <li><span class="keys">Espace</span> sauter</li>
+          <li><span class="keys">Molette</span> zoomer</li>
+          <li><span class="keys">Échap</span> mettre en pause</li>
+        </ul>
+      </div>
+    </div>
+
+    <div id="pause-screen" class="overlay hidden">
+      <div class="panel">
+        <p class="eyebrow">Exploration en pause</p>
+        <h2>Pause</h2>
+        <button id="resume-button" class="primary-button" type="button">Reprendre</button>
+        <p class="hint">La souris est libérée. Clique sur « Reprendre » pour continuer.</p>
+      </div>
+    </div>
+
+    <div id="hud" class="hidden">
+      ZQSD se déplacer · Souris regarder · Maj courir · Espace sauter · Molette zoom · Échap pause
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
