@@ -30,7 +30,7 @@ export const CONFIG = {
     hemisphere: {
       skyColor: 0xd7e7f5,
       groundColor: 0x414d37,
-      intensity: 0.95,
+      intensity: 1.1,
     },
     sun: {
       color: 0xfff0d4,
@@ -41,12 +41,60 @@ export const CONFIG = {
       shadowFar: 120,
     },
   },
-  environment: {
-    groundSize: 80,
-    groundColor: 0x4f6b3a,
-    placeholderColor: 0x8d8678,
-    placeholderRadius: 1.6,
-    placeholderDetail: 0,
+  world: {
+    terrain: {
+      size: 160,
+      segments: 160,
+    },
+    path: {
+      halfWidth: 1.6,
+      spawnZ: 24,
+      startZ: 40,
+      flagstoneSpacing: 1.0,
+    },
+    temple: {
+      z: -52,
+      floorY: 5.6,
+      plateauRadius: 15,
+      plateauBlend: 9,
+    },
+    bounds: {
+      halfX: 50,
+      minZ: -68,
+      maxZ: 46,
+    },
+    fog: {
+      color: 0xdce7e6,
+      near: 45,
+      far: 220,
+    },
+    sky: {
+      radius: 420,
+      topColor: 0x5d90c4,
+      horizonColor: 0xe3ebe6,
+      bottomColor: 0xc5d2cd,
+    },
+    rocks: {
+      count: 25,
+    },
+    bamboo: {
+      stalks: 320,
+      clustersPerStalk: 5,
+    },
+    trees: {
+      count: 9,
+    },
+    bushes: {
+      count: 72,
+    },
+    grass: {
+      tufts: 1100,
+    },
+    mountains: {
+      nearCount: 15,
+      farCount: 15,
+      centerZ: -10,
+    },
   },
   player: {
     radius: 0.32,
@@ -57,7 +105,6 @@ export const CONFIG = {
     gravity: -21,
     acceleration: 12,
     rotationSpeed: 12,
-    spawnPosition: [0, 0.15, 7],
     spawnYaw: Math.PI,
   },
 } as const;

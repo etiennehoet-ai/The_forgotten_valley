@@ -5,8 +5,9 @@ import { PlayerController } from '../player/PlayerController';
 import { ThirdPersonCamera } from '../player/ThirdPersonCamera';
 import type { Physics } from '../physics/Physics';
 import { Ui } from '../ui/Ui';
-import { createEnvironment } from '../world/Environment';
 import { createLighting, type Lighting } from '../world/Lighting';
+import { getSpawnPoint } from '../world/terrainData';
+import { createWorld } from '../world/World';
 import { Input, type LookMode } from './Input';
 import { Renderer } from './Renderer';
 
@@ -40,6 +41,7 @@ export class Game {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(CONFIG.scene.backgroundColor);
+    this.scene.fog = new THREE.Fog(CONFIG.world.fog.color, CONFIG.world.fog.near, CONFIG.world.fog.far);
 
     this.camera = new THREE.PerspectiveCamera(
       CONFIG.camera.fov,
@@ -49,12 +51,13 @@ export class Game {
     );
 
     this.lighting = createLighting();
-    this.scene.add(this.lighting.group, createEnvironment(physics));
+    this.scene.add(this.lighting.group, createWorld(physics));
 
     // Updates the physics query structures before the camera ray casts.
     physics.step();
 
-    const spawn = new THREE.Vector3(...CONFIG.player.spawnPosition);
+    const spawnPoint = getSpawnPoint();
+    const spawn = new THREE.Vector3(spawnPoint.x, spawnPoint.y, spawnPoint.z);
     this.player = new Player();
     this.scene.add(this.player.object);
 
