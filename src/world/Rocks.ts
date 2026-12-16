@@ -3,6 +3,7 @@ import { CONFIG } from '../config';
 import type { Physics } from '../physics/Physics';
 import { valueNoise2D } from '../utils/math';
 import { createRandom } from '../utils/random';
+import { refreshInstances } from './meshUtils';
 import {
   distanceToTemple,
   distanceToTrail,
@@ -30,6 +31,15 @@ interface RockSpec {
   collider: boolean;
   materialIndex: number;
 }
+
+/** Rocky outcrops placed on the hillside knolls, each made of a main boulder and smaller members. */
+const OUTCROPS: ReadonlyArray<{ x: number; z: number; scale: number }> = [
+  { x: -37, z: -23, scale: 2.0 },
+  { x: 33, z: -34, scale: 1.9 },
+  { x: 23, z: -9, scale: 1.6 },
+  { x: 27, z: 25, scale: 1.7 },
+  { x: -37, z: 2, scale: 1.9 },
+];
 
 const NEAR_PATH_ROCKS: ReadonlyArray<{ z: number; side: 1 | -1; scale: number }> = [
   { z: 18, side: 1, scale: 1.15 },
@@ -111,9 +121,33 @@ function buildSpecs(): RockSpec[] {
     add(x, z, scale, true);
   }
 
+  // Rocky outcrops on the hillside knolls.
+  for (const outcrop of OUTCROPS) {
+    if (!isInsideBounds(outcrop.x, outcrop.z, 3)) continue;
+    if (distanceToTemple(outcrop.x, outcrop.z) < 18) continue;
+    if (distanceToTrail(outcrop.x, outcrop.z) < 3) continue;
+    if (distanceToViewpoint(outcrop.x, outcrop.z) < 5) continue;
+    if (heightRange(outcrop.x, outcrop.z, 1.6 * outcrop.scale) > 1.8 * outcrop.scale) continue;
+
+    add(outcrop.x, outcrop.z, outcrop.scale, true);
+    const memberCount = rng.int(3, 4);
+    for (let i = 1; i < memberCount; i++) {
+      const angle = rng.range(0, Math.PI * 2);
+      const distance = rng.range(1.1, 1.9) * outcrop.scale;
+      const x = outcrop.x + Math.cos(angle) * distance;
+      const z = outcrop.z + Math.sin(angle) * distance;
+      if (!isInsideBounds(x, z, 2)) continue;
+      if (distanceToTrail(x, z) < 2.5) continue;
+      if (distanceToViewpoint(x, z) < 4.5) continue;
+      const scale = rng.range(0.45, 0.9) * outcrop.scale;
+      if (heightRange(x, z, 1.2 * scale) > 2.0 * scale) continue;
+      add(x, z, scale, scale >= 0.85);
+    }
+  }
+
   // Larger boulders scattered on the hillsides.
   let attempts = 0;
-  while (specs.length < count && attempts < 200) {
+  while (specs.length < count && attempts < 300) {
     attempts++;
     const z = rng.range(-60, maxZ - 8);
     const side = rng.next() < 0.5 ? -1 : 1;
@@ -161,11 +195,44 @@ export function createRocks(physics: Physics): THREE.Group {
     new THREE.MeshStandardMaterial({ color: 0x8a877d, roughness: 0.95, flatShading: true }),
     new THREE.MeshStandardMaterial({ color: 0x79766c, roughness: 0.95, flatShading: true }),
   ];
+  const specs = buildSpecs();
 
-  for (const spec of buildSpecs()) {
+  // Small stones scattered around rock bases.
+  const pebbleGeometry = new THREE.IcosahedronGeometry(1, 0);
+  const pebbleMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.95,
+    flatShading: true,
+  });
+  const pebbles = new THREE.InstancedMesh(pebbleGeometry, pebbleMaterial, specs.length * 4);
+  pebbles.name = 'RockPebbles';
+  pebbles.receiveShadow = true;
+
+  const pebbleRng = createRandom(3391);
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+  let pebbleIndex = 0;
+  const addPebble = (x: number, z: number, size: number): void => {
+    if (pebbleIndex >= specs.length * 4 || !isInsideBounds(x, z, 1)) return;
+    const scaleX = size * pebbleRng.range(0.8, 1.25);
+    const scaleY = size * pebbleRng.range(0.55, 0.85);
+    const scaleZ = size * pebbleRng.range(0.8, 1.25);
+    dummy.position.set(x, terrainHeight(x, z) + scaleY * 0.3, z);
+    dummy.rotation.set(pebbleRng.range(-0.2, 0.2), pebbleRng.range(0, Math.PI * 2), pebbleRng.range(-0.2, 0.2));
+    dummy.scale.set(scaleX, scaleY, scaleZ);
+    dummy.updateMatrix();
+    pebbles.setMatrixAt(pebbleIndex, dummy.matrix);
+    color.setHSL(pebbleRng.range(0.08, 0.14), pebbleRng.range(0.04, 0.1), pebbleRng.range(0.34, 0.52));
+    pebbles.setColorAt(pebbleIndex, color);
+    pebbleIndex++;
+  };
+
+  for (const spec of specs) {
     const variant = variants[spec.variant];
     const mesh = new THREE.Mesh(variant.geometry, materials[spec.materialIndex]);
-    const y = terrainHeight(spec.x, spec.z) + spec.scaleY * 0.2;
+    const range = heightRange(spec.x, spec.z, spec.scaleX * 0.8);
+    const sink = Math.min(spec.scaleY * 0.2, range * 0.35);
+    const y = terrainHeight(spec.x, spec.z) + spec.scaleY * 0.2 - sink;
     mesh.position.set(spec.x, y, spec.z);
     mesh.rotation.y = spec.yaw;
     mesh.scale.set(spec.scaleX, spec.scaleY, spec.scaleZ);
@@ -184,7 +251,23 @@ export function createRocks(physics: Physics): THREE.Group {
         Math.max(spec.scaleX, spec.scaleY, spec.scaleZ),
       );
     }
+
+    // A few small stones around the rock base.
+    const pebbleCount = pebbleRng.int(2, 3);
+    for (let i = 0; i < pebbleCount; i++) {
+      const angle = pebbleRng.range(0, Math.PI * 2);
+      const distance = spec.scaleX * pebbleRng.range(0.75, 1.45);
+      addPebble(
+        spec.x + Math.cos(angle) * distance,
+        spec.z + Math.sin(angle) * distance,
+        pebbleRng.range(0.12, 0.3),
+      );
+    }
   }
+
+  pebbles.count = pebbleIndex;
+  refreshInstances(pebbles);
+  group.add(pebbles);
 
   return group;
 }

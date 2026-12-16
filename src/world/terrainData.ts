@@ -8,6 +8,23 @@ export interface TrailPoint {
   z: number;
 }
 
+interface Knoll {
+  x: number;
+  z: number;
+  height: number;
+  radius: number;
+}
+
+/** Localized rises that break the valley floor into small hills and hollows. */
+const KNOLLS: readonly Knoll[] = [
+  { x: -20, z: -32, height: 3.2, radius: 10 },
+  { x: 22, z: -8, height: 2.4, radius: 9 },
+  { x: 26, z: 26, height: 2.6, radius: 10 },
+  { x: -38, z: -22, height: 4.5, radius: 13 },
+  { x: 34, z: -34, height: 3.8, radius: 12 },
+  { x: -15, z: 28, height: 1.8, radius: 8 },
+];
+
 /**
  * Horizontal center of the main path for a given z.
  * The path starts at x = 0 on the spawn line and bends gently toward the temple.
@@ -89,33 +106,66 @@ export function distanceToTrail(x: number, z: number): number {
 
 /**
  * Terrain height before the flat viewpoint terrace is blended in.
+ * Layers: rolling valley floor, asymmetric valley sides, local knolls,
+ * natural slopes around the playable bounds, outer foothills and the temple cliff.
  */
 function baseTerrainHeight(x: number, z: number): number {
   const pathDistance = distanceToPath(x, z);
   const pathY = pathHeight(z);
+  const side = x - pathCenterX(z);
 
+  // Broad undulation of the valley floor.
   const rolling =
-    (valueNoise2D(x * 0.06 + 13.7, z * 0.06 - 7.1) - 0.5) * 2.7 +
-    (valueNoise2D(x * 0.17 - 3.1, z * 0.17 + 5.3) - 0.5) * 0.6;
+    (valueNoise2D(x * 0.045 + 13.7, z * 0.045 - 7.1) - 0.5) * 3.4 +
+    (valueNoise2D(x * 0.11 - 3.1, z * 0.11 + 5.3) - 0.5) * 1.15 +
+    (valueNoise2D(x * 0.23 + 8.4, z * 0.23 - 2.7) - 0.5) * 0.32;
 
   // Gentle rolling ground near the path, calmer on the path itself.
   const awayFromPath = smoothstep(
     world.path.halfWidth * 0.7,
-    world.path.halfWidth * 2.6,
+    world.path.halfWidth * 2.8,
     pathDistance,
   );
-  let height = pathY + rolling * (0.12 + 0.88 * awayFromPath);
+  let height = pathY + rolling * (0.1 + 0.9 * awayFromPath);
 
-  // Hills rising on both sides of the valley.
-  const hills =
-    smoothstep(8, 30, pathDistance) * (5 + 6 * valueNoise2D(x * 0.04 + 5.2, z * 0.04 + 9.4));
-  height += hills;
-
-  // Outer rim that closes the valley.
-  const rimDistance = Math.hypot(x, z + 6);
+  // West flank: steeper, with rocky upper slopes. East flank: gentler meadows.
+  const westNear = smoothstep(6, 32, -side);
+  const westFar = smoothstep(24, 62, -side);
+  const eastNear = smoothstep(9, 40, side);
+  const eastFar = smoothstep(30, 70, side);
   height +=
-    smoothstep(42, 74, rimDistance) *
-    (14 + 10 * valueNoise2D(x * 0.03 + 7.3, z * 0.03 + 3.1));
+    westNear * (4.2 + 4.8 * valueNoise2D(x * 0.05 + 1.3, z * 0.06 + 2.7)) +
+    westFar * (9 + 7 * valueNoise2D(x * 0.035 + 4.4, z * 0.045 - 1.9)) +
+    eastNear * (3.2 + 3.8 * valueNoise2D(x * 0.05 + 7.1, z * 0.06 + 3.9)) +
+    eastFar * (6 + 5 * valueNoise2D(x * 0.035 + 2.8, z * 0.045 + 6.2));
+
+  // Local knolls break the valley floor into small hills.
+  let knolls = 0;
+  for (const knoll of KNOLLS) {
+    const distance = Math.hypot(x - knoll.x, z - knoll.z);
+    if (distance < knoll.radius) {
+      const t = 1 - distance / knoll.radius;
+      knolls += knoll.height * t * t * (3 - 2 * t);
+    }
+  }
+  height += knolls * awayFromPath;
+
+  // Natural slopes near the playable limits, with an open pass behind the spawn on the path axis.
+  const { halfX, minZ, maxZ } = world.bounds;
+  const inside = Math.min(halfX - Math.abs(x), z - minZ, maxZ - z);
+  const pass =
+    Math.exp(-Math.pow((x - pathCenterX(z)) / 13, 2)) * smoothstep(28, 46, z);
+  const ridgeNoise = valueNoise2D(x * 0.06 + 2.2, z * 0.06 - 6.3);
+  height += smoothstep(18, -4, inside) * (6 + 5 * ridgeNoise) * (1 - 0.88 * pass);
+
+  // Low outer hills that join the valley to the mountain ranges.
+  const rimDistance = Math.hypot(x, z + 4);
+  const backBoost = smoothstep(15, -65, z);
+  const hillNoise = valueNoise2D(x * 0.075 + 6.4, z * 0.075 - 1.2);
+  height +=
+    smoothstep(64, 140, rimDistance) *
+    (8 + 6 * valueNoise2D(x * 0.032 + 7.3, z * 0.032 + 3.1) + 8 * Math.pow(hillNoise, 1.5)) *
+    (1 + 0.3 * backBoost);
 
   // Steep rise behind the temple to frame it.
   height += smoothstep(-66, -80, z) * (12 + 6 * valueNoise2D(x * 0.05 - 2.2, z * 0.05 + 1.7));

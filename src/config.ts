@@ -45,12 +45,14 @@ export const CONFIG = {
     terrain: {
       size: 160,
       segments: 160,
+      visualSize: 240,
+      visualSegments: 200,
     },
     path: {
       halfWidth: 1.6,
       spawnZ: 24,
       startZ: 40,
-      flagstoneSpacing: 1.0,
+      flagstoneSpacing: 0.82,
     },
     temple: {
       z: -52,
@@ -69,7 +71,7 @@ export const CONFIG = {
       viewpointX: -29,
       viewpointZ: 11,
       halfWidth: 0.9,
-      flagstoneSpacing: 0.8,
+      flagstoneSpacing: 0.82,
     },
     viewpoint: {
       radius: 2.4,
@@ -94,7 +96,7 @@ export const CONFIG = {
       bottomColor: 0xc5d2cd,
     },
     rocks: {
-      count: 25,
+      count: 32,
     },
     bamboo: {
       stalks: 320,
@@ -107,8 +109,9 @@ export const CONFIG = {
       tufts: 1100,
     },
     mountains: {
-      nearCount: 15,
-      farCount: 15,
+      foothillCount: 16,
+      nearCount: 20,
+      farCount: 18,
       centerZ: -10,
     },
   },

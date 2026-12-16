@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
+import { valueNoise2D } from '../utils/math';
 import { createRandom, type SeededRandom } from '../utils/random';
 import { refreshInstances } from './meshUtils';
 import {
@@ -7,12 +8,29 @@ import {
   pathCenterX,
   terrainHeight,
   trailPoint,
-  type TrailPoint,
 } from './terrainData';
 
+interface StoneSpec {
+  x: number;
+  z: number;
+  sx: number;
+  sy: number;
+  sz: number;
+}
+
+interface StoneLook {
+  saturation: readonly [number, number];
+  lightness: readonly [number, number];
+  lift: number;
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const SLOPE_SAMPLE = 0.7;
+
 /**
- * Stone flagstones along the main path and the secondary trail to the viewpoint.
- * Each path uses one instanced mesh sharing the same geometry and material.
+ * Stone paving along the main path and the secondary trail to the viewpoint.
+ * Stones are irregular slabs seated into the soil and tilted with the ground slope.
+ * Each layer (path, trail, pebbles) shares the same geometry and material.
  */
 export function createPath(): THREE.Group {
   const group = new THREE.Group();
@@ -24,96 +42,160 @@ export function createPath(): THREE.Group {
     roughness: 1,
     flatShading: true,
   });
-  const dummy = new THREE.Object3D();
-  const color = new THREE.Color();
 
-  const placeStone = (
-    mesh: THREE.InstancedMesh,
-    index: number,
-    x: number,
-    z: number,
-    scaleX: number,
-    scaleY: number,
-    scaleZ: number,
-    rng: SeededRandom,
-  ): void => {
-    dummy.position.set(x, terrainHeight(x, z) + 0.02, z);
-    dummy.rotation.set(
-      rng.range(-0.03, 0.03),
-      rng.range(0, Math.PI * 2),
-      rng.range(-0.03, 0.03),
-    );
-    dummy.scale.set(scaleX, scaleY, scaleZ);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(index, dummy.matrix);
-    color.setHSL(rng.range(0.09, 0.13), rng.range(0.1, 0.17), rng.range(0.42, 0.55));
-    mesh.setColorAt(index, color);
+  const stoneLook: StoneLook = {
+    saturation: [0.08, 0.16],
+    lightness: [0.4, 0.55],
+    lift: 0.012,
+  };
+  const pebbleLook: StoneLook = {
+    saturation: [0.05, 0.11],
+    lightness: [0.33, 0.5],
+    lift: 0.006,
   };
 
-  // Main path: two staggered columns of flagstones to the temple stairs.
-  const { flagstoneSpacing, startZ } = CONFIG.world.path;
-  const endZ = CONFIG.world.temple.z + 6.7;
-  const rows = Math.floor((startZ - endZ) / flagstoneSpacing) + 1;
-  const columnSides = [-1, 1] as const;
-  const mesh = new THREE.InstancedMesh(geometry, material, rows * columnSides.length);
-  mesh.name = 'Flagstones';
-  mesh.receiveShadow = true;
+  const mainStones = buildStoneMesh(
+    'Flagstones',
+    buildMainStones(),
+    createRandom(7319),
+    geometry,
+    material,
+    stoneLook,
+  );
+  const trailStones = buildStoneMesh(
+    'TrailStones',
+    buildTrailStones(),
+    createRandom(8807),
+    geometry,
+    material,
+    stoneLook,
+  );
+  const pebbles = buildStoneMesh(
+    'Pebbles',
+    buildPebbles(),
+    createRandom(5501),
+    geometry,
+    material,
+    pebbleLook,
+  );
 
-  const rng = createRandom(7319);
-  let index = 0;
-  for (let row = 0; row < rows; row++) {
-    const z = startZ - row * flagstoneSpacing;
-    const centerX = pathCenterX(z);
-    for (const side of columnSides) {
-      const x = centerX + side * 0.66 + rng.range(-0.14, 0.14);
-      const stoneZ = z + rng.range(-0.12, 0.12) + (side > 0 ? flagstoneSpacing * 0.35 : 0);
-      placeStone(
-        mesh,
-        index++,
-        x,
-        stoneZ,
-        rng.range(0.95, 1.2),
-        rng.range(0.8, 1.05),
-        rng.range(0.75, 0.95),
-        rng,
-      );
-    }
-  }
-  refreshInstances(mesh);
-
-  // Secondary trail: single irregular stepping stones from the junction to the viewpoint.
-  const trailPositions = sampleTrail();
-  const trailMesh = new THREE.InstancedMesh(geometry, material, trailPositions.length);
-  trailMesh.name = 'TrailStones';
-  trailMesh.receiveShadow = true;
-
-  const trailRng = createRandom(8807);
-  trailPositions.forEach((point, stoneIndex) => {
-    const x = point.x + trailRng.range(-0.12, 0.12);
-    const z = point.z + trailRng.range(-0.16, 0.16);
-    placeStone(
-      trailMesh,
-      stoneIndex,
-      x,
-      z,
-      trailRng.range(0.62, 0.86),
-      trailRng.range(0.7, 0.95),
-      trailRng.range(0.58, 0.78),
-      trailRng,
-    );
-  });
-  refreshInstances(trailMesh);
-
-  group.add(mesh, trailMesh);
+  group.add(mainStones, trailStones, pebbles);
   return group;
 }
 
-/** Stones evenly spaced along the secondary trail, clear of the main path and terrace. */
-function sampleTrail(): TrailPoint[] {
+function buildStoneMesh(
+  name: string,
+  specs: readonly StoneSpec[],
+  rng: SeededRandom,
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  look: StoneLook,
+): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(geometry, material, specs.length);
+  mesh.name = name;
+  mesh.receiveShadow = true;
+
+  const dummy = new THREE.Object3D();
+  const normal = new THREE.Vector3();
+  const color = new THREE.Color();
+
+  specs.forEach((spec, index) => {
+    const height = terrainHeight(spec.x, spec.z);
+    const dhdx =
+      (terrainHeight(spec.x + SLOPE_SAMPLE, spec.z) -
+        terrainHeight(spec.x - SLOPE_SAMPLE, spec.z)) /
+      (2 * SLOPE_SAMPLE);
+    const dhdz =
+      (terrainHeight(spec.x, spec.z + SLOPE_SAMPLE) -
+        terrainHeight(spec.x, spec.z - SLOPE_SAMPLE)) /
+      (2 * SLOPE_SAMPLE);
+
+    normal.set(-dhdx, 1, -dhdz).normalize();
+    dummy.position.set(spec.x, height + look.lift, spec.z);
+    dummy.quaternion.setFromUnitVectors(UP, normal);
+    dummy.rotateY(rng.range(0, Math.PI * 2));
+    dummy.scale.set(spec.sx, spec.sy, spec.sz);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(index, dummy.matrix);
+
+    color.setHSL(
+      rng.range(0.09, 0.13),
+      rng.range(look.saturation[0], look.saturation[1]),
+      rng.range(look.lightness[0], look.lightness[1]),
+    );
+    mesh.setColorAt(index, color);
+  });
+
+  refreshInstances(mesh);
+  return mesh;
+}
+
+/** Irregular slab paving: one to three stones per row, varied width, occasional gaps. */
+function buildMainStones(): StoneSpec[] {
+  const rng = createRandom(7319);
+  const { flagstoneSpacing, startZ } = CONFIG.world.path;
+  const endZ = CONFIG.world.temple.z + 6.7;
+  const stones: StoneSpec[] = [];
+  let z = startZ;
+
+  while (z > endZ) {
+    const centerX = pathCenterX(z);
+    const halfSpan = 0.62 + 0.24 * valueNoise2D(z * 0.085 + 2.7, 1.3);
+    const roll = rng.next();
+
+    // A few gap rows where only packed dirt shows.
+    if (roll < 0.92) {
+      if (roll < 0.32) {
+        // One broad slab across the path.
+        const size = rng.range(0.88, 1.12);
+        stones.push({
+          x: centerX + rng.range(-0.2, 0.2),
+          z: z + rng.range(-0.1, 0.1),
+          sx: size,
+          sy: rng.range(0.62, 0.85),
+          sz: size * rng.range(0.78, 0.98),
+        });
+      } else {
+        // Two stones, sometimes a third small filler between rows.
+        const sideStones = [
+          { offset: -halfSpan, size: rng.range(0.56, 0.84) },
+          { offset: halfSpan, size: rng.range(0.58, 0.9) },
+        ];
+        for (const stone of sideStones) {
+          if (rng.next() < 0.07) continue;
+          stones.push({
+            x: centerX + stone.offset + rng.range(-0.14, 0.14),
+            z: z + rng.range(-0.18, 0.18) + (stone.offset > 0 ? flagstoneSpacing * 0.3 : 0),
+            sx: stone.size * rng.range(1.02, 1.25),
+            sy: rng.range(0.58, 0.85),
+            sz: stone.size * rng.range(0.9, 1.12),
+          });
+        }
+        if (rng.next() < 0.35) {
+          const size = rng.range(0.36, 0.56);
+          stones.push({
+            x: centerX + rng.range(-0.35, 0.35),
+            z: z - flagstoneSpacing * rng.range(0.35, 0.55),
+            sx: size * 1.2,
+            sy: rng.range(0.55, 0.8),
+            sz: size,
+          });
+        }
+      }
+    }
+    z -= flagstoneSpacing * rng.range(0.82, 1.18);
+  }
+
+  return stones;
+}
+
+/** Smaller irregular stepping stones along the secondary trail, with occasional gaps. */
+function buildTrailStones(): StoneSpec[] {
+  const rng = createRandom(8807);
   const { flagstoneSpacing } = CONFIG.world.trail;
   const { radius } = CONFIG.world.viewpoint;
-  const steps = 160;
-  const positions: TrailPoint[] = [];
+  const steps = 180;
+  const stones: StoneSpec[] = [];
   let traveled = 0;
   let nextStone = 1.2;
   let previous = trailPoint(0);
@@ -123,17 +205,70 @@ function sampleTrail(): TrailPoint[] {
     const dx = point.x - previous.x;
     const dz = point.z - previous.z;
     const length = Math.hypot(dx, dz);
+
     while (traveled + length >= nextStone) {
       const fraction = length > 0 ? (nextStone - traveled) / length : 0;
       const x = previous.x + dx * fraction;
       const z = previous.z + dz * fraction;
-      if (distanceToViewpoint(x, z) >= radius + 0.35) {
-        positions.push({ x, z });
-      }
-      nextStone += flagstoneSpacing;
+      nextStone += flagstoneSpacing * rng.range(0.78, 1.22);
+      if (distanceToViewpoint(x, z) < radius + 0.35) continue;
+      if (rng.next() < 0.1) continue;
+
+      const lateral = rng.range(-0.2, 0.2);
+      const normalX = length > 0 ? -dz / length : 0;
+      const normalZ = length > 0 ? dx / length : 0;
+      const size = rng.range(0.56, 0.84);
+      stones.push({
+        x: x + normalX * lateral,
+        z: z + normalZ * lateral,
+        sx: size * rng.range(1.0, 1.22),
+        sy: rng.range(0.55, 0.8),
+        sz: size * rng.range(0.82, 1.05),
+      });
     }
     traveled += length;
     previous = point;
   }
-  return positions;
+
+  return stones;
+}
+
+/** Small pebbles scattered along both edges of the path and around the trail. */
+function buildPebbles(): StoneSpec[] {
+  const rng = createRandom(5501);
+  const { halfWidth, startZ } = CONFIG.world.path;
+  const { halfWidth: trailHalfWidth } = CONFIG.world.trail;
+  const endZ = CONFIG.world.temple.z + 7.0;
+  const pebbles: StoneSpec[] = [];
+
+  const add = (x: number, z: number): void => {
+    const size = rng.range(0.16, 0.36);
+    pebbles.push({
+      x,
+      z,
+      sx: size * rng.range(0.85, 1.3),
+      sy: rng.range(0.1, 0.2),
+      sz: size * rng.range(0.8, 1.2),
+    });
+  };
+
+  let z = startZ;
+  while (z > endZ) {
+    const centerX = pathCenterX(z);
+    const side = rng.next() < 0.5 ? -1 : 1;
+    const spread = halfWidth * rng.range(0.72, 1.15) + rng.range(-0.15, 0.5);
+    add(centerX + side * spread, z + rng.range(-0.4, 0.4));
+    z -= rng.range(0.6, 1.15);
+  }
+
+  const steps = 60;
+  for (let i = 0; i <= steps; i++) {
+    if (rng.next() < 0.35) continue;
+    const point = trailPoint(i / steps);
+    const angle = rng.range(0, Math.PI * 2);
+    const radius = trailHalfWidth * rng.range(0.5, 1.15);
+    add(point.x + Math.cos(angle) * radius, point.z + Math.sin(angle) * radius);
+  }
+
+  return pebbles;
 }
