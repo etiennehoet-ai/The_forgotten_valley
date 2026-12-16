@@ -25,9 +25,14 @@ export interface TreeSpot {
 }
 
 /** Blender tree models loaded at boot. */
-type ModelKind = 'basic' | 'sparse' | 'slender';
-const MODEL_KINDS: readonly ModelKind[] = ['basic', 'sparse', 'slender'];
-const MODEL_GROUP_NAMES: Record<ModelKind, string> = { basic: 'Basic', sparse: 'Sparse', slender: 'SlenderConifer' };
+type ModelKind = 'basic' | 'sparse' | 'slender' | 'ancient';
+const MODEL_KINDS: readonly ModelKind[] = ['basic', 'sparse', 'slender', 'ancient'];
+const MODEL_GROUP_NAMES: Record<ModelKind, string> = {
+  basic: 'Basic',
+  sparse: 'Sparse',
+  slender: 'SlenderConifer',
+  ancient: 'AncientTree',
+};
 
 /** A model tree placed in the valley, ready to be instanced. */
 interface ModelSpot {
@@ -57,10 +62,11 @@ export const TREE_SPOTS: readonly TreeSpot[] = [
   { x: 22, z: 22, variant: 5, scale: 1.05, model: 'sparse' },
   { x: -26, z: 32, variant: 4, scale: 1.05, model: 'slender' },
   { x: 30, z: 34, variant: 3, scale: 1.1 },
-  // Mid-valley path edges and clearings (five spots use the Blender sparse tree).
+  // Mid-valley path edges and clearings (five spots use the Blender sparse tree;
+  // the spot west of the path uses the ancient tree, a single landmark tree).
   { x: -8, z: 8, variant: 0, scale: 1.0, model: 'sparse' },
   { x: 8, z: 2, variant: 4, scale: 1.05 },
-  { x: -18, z: 4, variant: 2, scale: 0.95 },
+  { x: -18, z: 4, variant: 2, scale: 1.0, model: 'ancient' },
   { x: 12, z: -14, variant: 1, scale: 1.0, model: 'sparse' },
   { x: 24, z: -12, variant: 3, scale: 1.1, model: 'slender' },
   { x: 26, z: 14, variant: 1, scale: 1.05, model: 'sparse' },
@@ -601,7 +607,7 @@ function createBackgroundForest(): THREE.Group {
  * Trees of the valley: seven silhouettes (three broadleaf, one pine, one wide tree,
  * one slim pale tree, one flowering tree) instanced per variant, plus a mixed distant
  * forest on the outer hills. Trunks inside the playable area have cylinder colliders.
- * Spots flagged `model: 'basic'`, `'sparse'` or `'slender'` use the loaded Blender tree when it is available.
+ * Spots flagged `model: 'basic'`, `'sparse'`, `'slender'` or `'ancient'` use the loaded Blender tree when it is available.
  */
 export function createTrees(physics: Physics, models: WorldModels): THREE.Group {
   const group = new THREE.Group();
@@ -635,8 +641,9 @@ export function createTrees(physics: Physics, models: WorldModels): THREE.Group 
     basic: models.basicTree,
     sparse: models.sparseTree,
     slender: models.slenderConifer,
+    ancient: models.ancientTree,
   };
-  const modelSpots: Record<ModelKind, ModelSpot[]> = { basic: [], sparse: [], slender: [] };
+  const modelSpots: Record<ModelKind, ModelSpot[]> = { basic: [], sparse: [], slender: [], ancient: [] };
 
   for (const spot of TREE_SPOTS) {
     const yaw = rng.range(0, Math.PI * 2);

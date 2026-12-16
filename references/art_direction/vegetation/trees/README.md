@@ -18,7 +18,7 @@ référence (si elle existe) et les rendus générés du modèle.
 | `basic_tree` | Feuillu rond, arbre de référence (clairières, entrée) | 7,48 m | Livré |
 | `sparse_tree` | Feuillu irrégulier, plus épars et asymétrique, feuillage un peu plus clair/jaune | 7,24 m | Livré |
 | `slender_conifer` | Pin élancé à branches étagées, pentes et arrière-plans montagneux | ~9,6 m (aiguilles comprises) | Livré |
-| `ancient_tree` | Arbre ancien et tortueux, tronc noueux, écorce dédiée grise/claire | ~10,3 m (proposé) | Esquisse à valider |
+| `ancient_tree` | Arbre ancien et tortueux, tronc noueux, écorce dédiée grise/claire | ~10,6 m | Livré |
 
 ## Contenu actuel
 
@@ -55,15 +55,25 @@ référence (si elle existe) et les rendus générés du modèle.
   tortueux (illustration peinte) fourni le 16 décembre 2026 (limite haute, trop
   réaliste).
 - `ancient_tree/renders/` :
-  - `01_esquisse_avant_apres.png` : arbre rond procédural du jeu (avant) contre
-    l'esquisse `ancient_tree` (après), face au soleil et de profil.
-  - `02_esquisse_azimuts.png` : esquisse seule, 4 azimuts.
-  - `03_esquisse_echelle.png` : échelle à caméra égale avec `basic_tree` et
-    l'arbre rond procédural.
-  - Esquisse : volumes seuls, couleurs plates (écorce gris clair + 4 verts),
-    hauteur 10,31 m, envergure ≈ 8,5 m ; tronc épais en S (0,68 m de rayon au
-    pied), 5 racines-charpentières, 5 nœuds, 8 branches maîtresses, 3 branches
-    mortes nues, couronne large en coussins (vert plus sombre en bas à l'est).
+  - `01_esquisse_avant_apres.png`, `02_esquisse_azimuts.png`,
+    `03_esquisse_echelle.png` : esquisse initiale (volumes seuls, couleurs
+    plates, 10,31 m). Ajustements demandés ensuite : tronc plus large vers le
+    sol et plus tordu, branches nues près de la base, mousse au pied des
+    racines, écorce dédiée grise/claire.
+  - `04_azimuts.png` : modèle final, 4 azimuts.
+  - `05_gros_plans.png` : couronne, tronc tordu et nœuds, racines et mousse,
+    branche nue basse.
+  - `06_avant_apres.png` : arbre rond procédural du jeu (avant) contre
+    `ancient_tree` (après), face au soleil et de profil.
+  - `07_echelle.png` : `basic_tree`, arbre rond procédural et `ancient_tree` à
+    caméra égale.
+  - Modèle : 6 280 triangles (écorce 3 668, cœurs 860, cartes 1 752), GLB
+    2,06 Mo, hauteur ≈ 10,6 m, envergure ≈ 9,0 m ; tronc torsadé (0,80 m de
+    rayon au pied, évasement en grosses racines), 7 racines-charpentières,
+    7 nœuds, 8 branches maîtresses, 4 branches nues basses et 3 branches
+    mortes hautes, mousse et petites plantes au pied, écorce dédiée grise/claire
+    (veines torsadées, crevasses profondes, normal map dédiée), 1 emplacement
+    en jeu ((-18, 4), arbre-repère unique près du chemin).
 
 Les fichiers `.blend`, textures et `.glb` ne sont pas ici : ils vivent dans
 `art/blender/` et `public/assets/models/`.
