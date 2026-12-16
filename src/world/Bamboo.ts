@@ -80,6 +80,9 @@ interface Stalk {
 /** Stalks at or above this radius get a physics collider; thin and young stalks stay walk-through. */
 const THICK_STALK_RADIUS = 0.065;
 
+/** Collider radius as a share of the visual stalk radius, a little thinner to leave room between close stalks. */
+const COLLIDER_RADIUS_FACTOR = 0.75;
+
 /** A small sprig of drooping bamboo blades, instanced as leaf clusters. */
 function createLeafSprigGeometry(): THREE.BufferGeometry {
   const rng = createRandom(3301);
@@ -248,7 +251,7 @@ export function createBamboo(physics: Physics): THREE.Group {
       stalk.x,
       stalk.y + stalk.height / 2,
       stalk.z,
-      stalk.radius * 0.85,
+      stalk.radius * COLLIDER_RADIUS_FACTOR,
       stalk.height / 2,
     );
   }
