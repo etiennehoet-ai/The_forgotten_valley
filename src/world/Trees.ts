@@ -407,14 +407,35 @@ interface TreeCluster {
 interface BackgroundLayer {
   mesh: THREE.InstancedMesh;
   kind: Exclude<ClusterKind, 'mixed'>;
+  target: number;
   minHeight: number;
   maxHeight: number;
   minScale: number;
   maxScale: number;
 }
 
+interface BackgroundLoneSpot {
+  x: number;
+  z: number;
+  kind: Exclude<ClusterKind, 'mixed'>;
+}
+
 const RING_MIN_RADIUS = 56;
 const RING_MAX_RADIUS = 110;
+
+/** Lone trees on the east and west outer flanks, filling the last bare spots of the outer ring. */
+const BACKGROUND_LONE_SPOTS: readonly BackgroundLoneSpot[] = [
+  // East flank.
+  { x: 101, z: 22, kind: 'broadleaf' },
+  { x: 25, z: -96, kind: 'conifer' },
+  // West flank.
+  { x: -14, z: 49, kind: 'broadleaf' },
+  { x: -30, z: 45, kind: 'broadleaf' },
+  { x: -51, z: 80, kind: 'conifer' },
+  { x: -78, z: 14, kind: 'broadleaf' },
+  { x: -86, z: 18, kind: 'conifer' },
+  { x: -61, z: -67, kind: 'conifer' },
+];
 
 /**
  * Instanced forest on the outer hills, outside the playable bounds. No colliders.
@@ -433,12 +454,18 @@ function createBackgroundForest(): THREE.Group {
     flatShading: true,
   });
 
-  const conifers = new THREE.InstancedMesh(createBackgroundTreeGeometry(), material, count);
+  const coniferSpots = BACKGROUND_LONE_SPOTS.filter((spot) => spot.kind === 'conifer');
+  const broadleafSpots = BACKGROUND_LONE_SPOTS.filter((spot) => spot.kind === 'broadleaf');
+  const conifers = new THREE.InstancedMesh(
+    createBackgroundTreeGeometry(),
+    material,
+    count + coniferSpots.length,
+  );
   conifers.name = 'BackgroundForest';
   const broadleaves = new THREE.InstancedMesh(
     createBackgroundBroadleafGeometry(),
     material,
-    broadleaf,
+    broadleaf + broadleafSpots.length,
   );
   broadleaves.name = 'BackgroundBroadleaf';
 
@@ -467,9 +494,28 @@ function createBackgroundForest(): THREE.Group {
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
 
+  const writeTree = (
+    mesh: THREE.InstancedMesh,
+    index: number,
+    x: number,
+    y: number,
+    z: number,
+    minScale: number,
+    maxScale: number,
+  ): void => {
+    const scale = rng.range(minScale, maxScale);
+    dummy.position.set(x, y - 0.25, z);
+    dummy.rotation.set(0, rng.range(0, Math.PI * 2), 0);
+    dummy.scale.set(scale, scale * rng.range(0.9, 1.2), scale);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(index, dummy.matrix);
+    const shade = rng.range(0.78, 1.04);
+    color.setRGB(shade * rng.range(0.9, 1.02), shade, shade * rng.range(0.86, 1.0));
+    mesh.setColorAt(index, color);
+  };
+
   const fillLayer = (layer: BackgroundLayer): void => {
-    const { mesh, kind, minHeight, maxHeight, minScale, maxScale } = layer;
-    const target = mesh.count;
+    const { mesh, kind, target, minHeight, maxHeight, minScale, maxScale } = layer;
     const pool = clusters.filter((cluster) => cluster.kind === kind || cluster.kind === 'mixed');
     let placed = 0;
     let attempts = 0;
@@ -496,22 +542,43 @@ function createBackgroundForest(): THREE.Group {
       const y = terrainHeight(x, z);
       if (y < minHeight || y > maxHeight) continue;
 
-      const scale = rng.range(minScale, maxScale);
-      dummy.position.set(x, y - 0.25, z);
-      dummy.rotation.set(0, rng.range(0, Math.PI * 2), 0);
-      dummy.scale.set(scale, scale * rng.range(0.9, 1.2), scale);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(placed, dummy.matrix);
-      const shade = rng.range(0.78, 1.04);
-      color.setRGB(shade * rng.range(0.9, 1.02), shade, shade * rng.range(0.86, 1.0));
-      mesh.setColorAt(placed, color);
+      writeTree(mesh, placed, x, y, z, minScale, maxScale);
       placed++;
     }
     mesh.count = placed;
   };
 
-  fillLayer({ mesh: conifers, kind: 'conifer', minHeight: 5, maxHeight: 42, minScale: 0.9, maxScale: 1.7 });
-  fillLayer({ mesh: broadleaves, kind: 'broadleaf', minHeight: 4, maxHeight: 32, minScale: 0.9, maxScale: 1.6 });
+  const coniferLayer: BackgroundLayer = {
+    mesh: conifers,
+    kind: 'conifer',
+    target: count,
+    minHeight: 5,
+    maxHeight: 42,
+    minScale: 0.9,
+    maxScale: 1.7,
+  };
+  const broadleafLayer: BackgroundLayer = {
+    mesh: broadleaves,
+    kind: 'broadleaf',
+    target: broadleaf,
+    minHeight: 4,
+    maxHeight: 32,
+    minScale: 0.9,
+    maxScale: 1.6,
+  };
+  fillLayer(coniferLayer);
+  fillLayer(broadleafLayer);
+
+  // Lone trees on the east and west flanks fill the last bare spots of the outer ring.
+  const placeLoneSpots = (layer: BackgroundLayer, spots: readonly BackgroundLoneSpot[]): void => {
+    for (const spot of spots) {
+      const y = terrainHeight(spot.x, spot.z);
+      writeTree(layer.mesh, layer.mesh.count, spot.x, y, spot.z, layer.minScale, layer.maxScale);
+      layer.mesh.count++;
+    }
+  };
+  placeLoneSpots(coniferLayer, coniferSpots);
+  placeLoneSpots(broadleafLayer, broadleafSpots);
   refreshInstances(conifers, broadleaves);
   group.add(conifers, broadleaves);
   return group;
