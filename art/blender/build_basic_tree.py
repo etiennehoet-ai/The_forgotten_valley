@@ -1,15 +1,15 @@
-"""Génère le premier arbre semi-réaliste stylisé (feuillu rond, tree_round_a).
+"""Génère le premier arbre semi-réaliste stylisé (feuillu rond, basic_tree).
 
 Lancement :
-  blender.exe -b --factory-startup --python art/blender/build_tree_round_a.py
+  blender.exe -b --factory-startup --python art/blender/build_basic_tree.py
 
 Sorties :
-  art/blender/textures/tree_round_a_leaf_atlas.png  (feuillage : 16 ramilles RGBA)
-  art/blender/textures/tree_round_a_core.jpg        (cœurs de masses, opaque)
-  art/blender/textures/tree_round_a_bark.jpg        (écorce, 1024²)
-  art/blender/textures/tree_round_a_bark_normal.jpg (relief de l'écorce, normal map 1024²)
-  art/blender/tree_round_a.blend                    (source, textures intégrées)
-  public/assets/models/tree_round_a.glb             (modèle exporté)
+  art/blender/textures/basic_tree_leaf_atlas.png  (feuillage : 16 ramilles RGBA)
+  art/blender/textures/basic_tree_core.jpg        (cœurs de masses, opaque)
+  art/blender/textures/basic_tree_bark.jpg        (écorce, 1024²)
+  art/blender/textures/basic_tree_bark_normal.jpg (relief de l'écorce, normal map 1024²)
+  art/blender/basic_tree.blend                    (source, textures intégrées)
+  public/assets/models/basic_tree.glb             (modèle exporté)
 
 Structure : écorce (TreeBark), cœurs de feuillage opaques (TreeFoliageCores) et cartes
 de feuilles alpha-testées (TreeFoliageCards). Les cœurs sont laissés hors de la passe
@@ -31,8 +31,8 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ART_DIR = os.path.join(ROOT, 'art', 'blender')
 TEX_DIR = os.path.join(ART_DIR, 'textures')
-BLEND_PATH = os.path.join(ART_DIR, 'tree_round_a.blend')
-GLB_PATH = os.path.join(ROOT, 'public', 'assets', 'models', 'tree_round_a.glb')
+BLEND_PATH = os.path.join(ART_DIR, 'basic_tree.blend')
+GLB_PATH = os.path.join(ROOT, 'public', 'assets', 'models', 'basic_tree.glb')
 
 ATLAS_SIZE = 1024
 ATLAS_GRID = 4
@@ -595,7 +595,7 @@ def bark_tint(point, _u):
     return (0.80 + 0.20 * t, 0.86 + 0.14 * t, 0.78 + 0.22 * t, 1.0)
 
 
-def build_tree():
+def build_basic_tree():
     bark = MeshBuilder()
     cores = MeshBuilder()
     cards = MeshBuilder()
@@ -853,31 +853,31 @@ def main():
     # Scène vide (créée avant les JPEG, qui passent par l'API image de Blender).
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    scene.name = 'TreeRoundA'
+    scene.name = 'BasicTree'
     scene.unit_settings.system = 'METRIC'
     scene.unit_settings.scale_length = 1.0
-    collection = bpy.data.collections.new('TreeRoundA')
+    collection = bpy.data.collections.new('BasicTree')
     scene.collection.children.link(collection)
 
-    atlas_path = os.path.join(TEX_DIR, 'tree_round_a_leaf_atlas.png')
-    core_path = os.path.join(TEX_DIR, 'tree_round_a_core.jpg')
-    bark_path = os.path.join(TEX_DIR, 'tree_round_a_bark.jpg')
-    bark_normal_path = os.path.join(TEX_DIR, 'tree_round_a_bark_normal.jpg')
+    atlas_path = os.path.join(TEX_DIR, 'basic_tree_leaf_atlas.png')
+    core_path = os.path.join(TEX_DIR, 'basic_tree_core.jpg')
+    bark_path = os.path.join(TEX_DIR, 'basic_tree_bark.jpg')
+    bark_normal_path = os.path.join(TEX_DIR, 'basic_tree_bark_normal.jpg')
     write_png(atlas_path, make_leaf_atlas())
     write_jpeg(core_path, make_core_texture(), quality=90)
     bark_albedo, bark_normal = make_bark_textures()
     write_jpeg(bark_path, bark_albedo, quality=90)
     write_jpeg(bark_normal_path, bark_normal, quality=92)
 
-    atlas_image = load_packed_image(atlas_path, 'TreeRoundA_LeafAtlas')
-    core_image = load_packed_image(core_path, 'TreeRoundA_Core')
-    bark_image = load_packed_image(bark_path, 'TreeRoundA_Bark')
-    bark_normal_image = load_packed_image(bark_normal_path, 'TreeRoundA_BarkNormal', 'Non-Color')
+    atlas_image = load_packed_image(atlas_path, 'BasicTree_LeafAtlas')
+    core_image = load_packed_image(core_path, 'BasicTree_Core')
+    bark_image = load_packed_image(bark_path, 'BasicTree_Bark')
+    bark_normal_image = load_packed_image(bark_normal_path, 'BasicTree_BarkNormal', 'Non-Color')
     bark_material = make_textured_material('Bark', bark_image, 0.9, bark_normal_image)
     core_material = make_textured_material('FoliageCore', core_image, 0.86)
     foliage_material = make_foliage_material(atlas_image)
 
-    bark_builder, cores_builder, cards_builder = build_tree()
+    bark_builder, cores_builder, cards_builder = build_basic_tree()
     bark_obj = bark_builder.to_object('TreeBark', bark_material, collection)
     cores_obj = cores_builder.to_object('TreeFoliageCores', core_material, collection)
     cards_obj = cards_builder.to_object('TreeFoliageCards', foliage_material, collection)
@@ -893,11 +893,11 @@ def main():
     min_z = min(v.z for v in all_verts)
     max_z = max(v.z for v in all_verts)
     print(
-        '[tree_round_a] triangles: '
+        '[basic_tree] triangles: '
         f'bark {tri_counts[0]}, cores {tri_counts[1]}, cards {tri_counts[2]}, '
         f'total {sum(tri_counts)}'
     )
-    print(f'[tree_round_a] bounds X [{min_x:.2f}, {max_x:.2f}] Y [{min_y:.2f}, {max_y:.2f}] Z [{min_z:.2f}, {max_z:.2f}]')
+    print(f'[basic_tree] bounds X [{min_x:.2f}, {max_x:.2f}] Y [{min_y:.2f}, {max_y:.2f}] Z [{min_z:.2f}, {max_z:.2f}]')
 
     bpy.context.preferences.filepaths.save_version = 0  # Pas de fichier de sauvegarde .blend1.
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
@@ -921,8 +921,8 @@ def main():
         export_lights=False,
         use_selection=False,
     )
-    print(f'[tree_round_a] blend: {BLEND_PATH} ({os.path.getsize(BLEND_PATH)} bytes)')
-    print(f'[tree_round_a] glb:   {GLB_PATH} ({os.path.getsize(GLB_PATH)} bytes)')
+    print(f'[basic_tree] blend: {BLEND_PATH} ({os.path.getsize(BLEND_PATH)} bytes)')
+    print(f'[basic_tree] glb:   {GLB_PATH} ({os.path.getsize(GLB_PATH)} bytes)')
 
 
 if __name__ == '__main__':

@@ -18,11 +18,11 @@ export interface TreeModel {
 
 /** Models loaded at boot. A missing or invalid file falls back to null (procedural trees). */
 export interface WorldModels {
-  roundTree: TreeModel | null;
+  basicTree: TreeModel | null;
 }
 
-const ROUND_TREE_FILE = 'assets/models/tree_round_a.glb';
-const ROUND_TREE_COLLIDER = { colliderRadius: 0.55, colliderHalfHeight: 1.5 };
+const BASIC_TREE_FILE = 'assets/models/basic_tree.glb';
+const BASIC_TREE_COLLIDER = { colliderRadius: 0.55, colliderHalfHeight: 1.5 };
 
 /** Loads the mesh parts of a GLB tree (double-sided mask and alpha cutoff come from the file). */
 async function loadTreeParts(loader: GLTFLoader, file: string): Promise<TreeModelPart[] | null> {
@@ -56,6 +56,6 @@ async function loadTreeParts(loader: GLTFLoader, file: string): Promise<TreeMode
 
 /** Loads the Blender-made tree models. Never throws: a failed model falls back to null. */
 export async function loadWorldModels(): Promise<WorldModels> {
-  const parts = await loadTreeParts(new GLTFLoader(), ROUND_TREE_FILE);
-  return { roundTree: parts ? { parts, ...ROUND_TREE_COLLIDER } : null };
+  const parts = await loadTreeParts(new GLTFLoader(), BASIC_TREE_FILE);
+  return { basicTree: parts ? { parts, ...BASIC_TREE_COLLIDER } : null };
 }
