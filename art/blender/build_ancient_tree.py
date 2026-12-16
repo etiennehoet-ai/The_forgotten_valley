@@ -13,8 +13,10 @@ Sorties (écrites par tree_common.export_tree) :
 
 Structure : même système que basic_tree et sparse_tree (écorce, cœurs opaques, cartes
 alpha-testées), appliqué à la silhouette validée en esquisse puis ajustée :
-- tronc épais en spirale (S marqué), plus large vers le sol (0,80 m de rayon au pied,
-  évasement en grosses racines-contreforts), 7 racines-charpentières, 7 nœuds/loupes ;
+- tronc épais en zigzag torsadé (virages amples et rapprochés, surtout dans les 4
+  premiers mètres), plus large vers le sol (0,80 m de rayon au pied, évasement en
+  grosses racines-contreforts qui tournent avec la hauteur), 7 racines-charpentières
+  en S, 7 nœuds/loupes ;
 - 8 branches maîtresses asymétriques, port lourd qui retombe puis se relève ;
 - branches nues sans feuilles près de la base (4) et branches mortes hautes (3) ;
 - mousse et petites plantes au pied des racines (coussins vert sombre + cartes) ;
@@ -68,35 +70,40 @@ CARD_TINTS = [
     (1.15, 1.14, 0.86),
 ]
 
-# Tronc tordu en spirale : (z, x, y, rayon), du pied au sommet.
-# Plus large vers le sol, avec une alternance est → ouest → est.
+# Tronc tordu en zigzag : (z, x, y, rayon), du pied au sommet.
+# Plus large vers le sol ; virages amples et rapprochés dans les 4 premiers mètres
+# (est → ouest → est → ouest → est), puis spirale plus douce jusqu'au sommet.
 TRUNK = [
     (-0.30, 0.00, 0.00, 0.92),
     (0.02, 0.00, 0.00, 0.80),
-    (0.55, 0.14, 0.04, 0.69),
-    (1.30, 0.32, 0.10, 0.60),
-    (2.10, 0.44, 0.06, 0.53),
-    (2.90, 0.38, -0.06, 0.47),
-    (3.70, 0.12, -0.12, 0.42),
-    (4.50, -0.18, -0.08, 0.38),
-    (5.30, -0.40, 0.04, 0.34),
-    (6.10, -0.36, 0.16, 0.30),
-    (6.90, -0.08, 0.18, 0.26),
-    (7.60, 0.22, 0.08, 0.215),
-    (8.30, 0.32, -0.06, 0.17),
-    (8.90, 0.24, -0.14, 0.12),
+    (0.38, 0.24, 0.06, 0.73),
+    (0.85, 0.42, 0.14, 0.66),
+    (1.35, 0.30, 0.16, 0.61),
+    (1.85, 0.02, 0.08, 0.56),
+    (2.35, -0.22, -0.04, 0.51),
+    (2.85, -0.18, -0.12, 0.47),
+    (3.35, 0.10, -0.16, 0.44),
+    (3.85, 0.38, -0.10, 0.41),
+    (4.45, 0.30, 0.00, 0.38),
+    (5.10, -0.06, 0.08, 0.35),
+    (5.75, -0.38, 0.12, 0.315),
+    (6.40, -0.42, 0.20, 0.285),
+    (7.05, -0.16, 0.22, 0.255),
+    (7.70, 0.18, 0.12, 0.22),
+    (8.35, 0.34, -0.04, 0.175),
+    (8.92, 0.24, -0.14, 0.12),
     (9.35, 0.16, -0.10, 0.06),
 ]
 
-# Racines-charpentières : (azimut, longueur, courbure latérale, rayon au départ).
+# Racines-charpentières en S : (azimut, longueur, courbure latérale, rayon au départ).
 ROOTS = [
-    (20.0, 1.55, 0.35, 0.21),
-    (72.0, 1.15, -0.25, 0.17),
-    (128.0, 1.30, 0.28, 0.18),
-    (190.0, 1.45, -0.32, 0.20),
-    (242.0, 1.25, 0.30, 0.18),
-    (300.0, 1.60, -0.30, 0.21),
-    (348.0, 1.10, 0.22, 0.16),
+    (20.0, 1.65, 0.55, 0.22),
+    (72.0, 1.25, -0.45, 0.18),
+    (128.0, 1.40, 0.50, 0.19),
+    (190.0, 1.55, -0.55, 0.21),
+    (242.0, 1.35, 0.50, 0.19),
+    (300.0, 1.70, -0.55, 0.22),
+    (348.0, 1.20, 0.45, 0.17),
 ]
 
 # Nœuds et loupes sur le tronc : (z, azimut, rx, ry, rz).
@@ -213,11 +220,12 @@ def make_ancient_bark_textures(size=1024, seed=20292):
 
 
 def trunk_flare(angle, z, _ring):
-    """Évasement du pied en grosses racines-contreforts, plus ample que basic_tree."""
+    """Évasement du pied en grosses racines-contreforts torsadées (les lobes tournent avec la hauteur)."""
     height = max(z, 0.0)
-    lobe_a = (0.5 + 0.5 * math.cos(4.0 * angle + 0.5)) ** 1.5
-    lobe_b = (0.5 + 0.5 * math.cos(3.0 * angle + 2.2)) ** 1.8
-    return 1.0 + math.exp(-height / 0.48) * (0.40 * lobe_a + 0.22 * lobe_b)
+    twist = height * 1.1
+    lobe_a = (0.5 + 0.5 * math.cos(4.0 * (angle + twist) + 0.5)) ** 1.5
+    lobe_b = (0.5 + 0.5 * math.cos(3.0 * (angle + twist) + 2.2)) ** 1.8
+    return 1.0 + math.exp(-height / 0.48) * (0.44 * lobe_a + 0.24 * lobe_b)
 
 
 def bark_tint(point, u):
@@ -302,20 +310,27 @@ def build_ancient_tree():
     trunk_radii = [r for *_rest, r in TRUNK]
     tc.add_tube(
         bark, trunk_points, trunk_radii, sides=14, uv_u=2.0, uv_v=0.8, color_fn=bark_tint,
-        fixed_frame=True, flare_fn=trunk_flare, cap_end=False, noise_amp=0.06, seed=1.0,
+        fixed_frame=True, flare_fn=trunk_flare, cap_end=False, noise_amp=0.07, seed=1.0,
     )
 
-    # Racines-charpentières qui rampent hors du tronc.
+    # Racines-charpentières qui rampent hors du tronc, en zigzag (deux virages en S).
     for k, (az, length, curl, r0) in enumerate(ROOTS):
         axis, radius = trunk_at(0.40)
         d = polar(az)
         side = np.array([-d[1], d[0], 0.0])
         start = axis + d * (radius * 0.80)
-        p1 = start + d * 0.28 + side * (curl * 0.20) + up * (-0.12)
-        p2 = start + d * (length * 0.62) + side * (curl * 0.72) + up * (-0.30)
-        p3 = start + d * length + side * curl + up * (-0.40)
-        pts = tc.cubic_bezier(start, p1, p2, p3, 6)
-        radii = [r0, r0 * 0.84, r0 * 0.68, r0 * 0.52, r0 * 0.36, 0.05]
+        mid = start + d * (length * 0.50) + side * (curl * 0.55) + up * (-0.26)
+        end = start + d * length - side * (curl * 0.22) + up * (-0.36)
+        seg1 = tc.cubic_bezier(
+            start, start + d * (length * 0.16) + side * (curl * 0.30) + up * (-0.10),
+            start + d * (length * 0.36) + side * (curl * 0.64) + up * (-0.20), mid, 5,
+        )
+        seg2 = tc.cubic_bezier(
+            mid, mid + d * (length * 0.14) - side * (curl * 0.14) + up * (-0.05),
+            mid + d * (length * 0.30) - side * (curl * 0.42) + up * (-0.04), end, 5,
+        )
+        pts = seg1 + seg2[1:]
+        radii = [r0, r0 * 0.86, r0 * 0.74, r0 * 0.63, r0 * 0.53, r0 * 0.45, r0 * 0.37, r0 * 0.28, 0.05]
         tc.add_tube(
             bark, pts, radii, sides=5, uv_u=1.0, uv_v=0.9, color_fn=bark_tint, noise_amp=0.07, seed=80.0 + k,
         )

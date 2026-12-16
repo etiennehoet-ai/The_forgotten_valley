@@ -67,13 +67,15 @@ référence (si elle existe) et les rendus générés du modèle.
     `ancient_tree` (après), face au soleil et de profil.
   - `07_echelle.png` : `basic_tree`, arbre rond procédural et `ancient_tree` à
     caméra égale.
-  - Modèle : 6 280 triangles (écorce 3 668, cœurs 860, cartes 1 752), GLB
-    2,06 Mo, hauteur ≈ 10,6 m, envergure ≈ 9,0 m ; tronc torsadé (0,80 m de
-    rayon au pied, évasement en grosses racines), 7 racines-charpentières,
-    7 nœuds, 8 branches maîtresses, 4 branches nues basses et 3 branches
-    mortes hautes, mousse et petites plantes au pied, écorce dédiée grise/claire
-    (veines torsadées, crevasses profondes, normal map dédiée), 1 emplacement
-    en jeu ((-18, 4), arbre-repère unique près du chemin).
+  - Modèle : 6 602 triangles (écorce 3 990, cœurs 860, cartes 1 752), GLB
+    2,07 Mo, hauteur ≈ 10,6 m, envergure ≈ 9,5 m ; tronc torsadé en zigzag
+    (virages amples et rapprochés dans les 4 premiers mètres, 0,80 m de rayon
+    au pied, évasement en grosses racines qui tournent avec la hauteur),
+    7 racines-charpentières en S, 7 nœuds, 8 branches maîtresses, 4 branches
+    nues basses et 3 branches mortes hautes, mousse et petites plantes au pied,
+    écorce dédiée grise/claire (veines torsadées, crevasses profondes, normal
+    map dédiée), 1 emplacement en jeu ((-18, 4), arbre-repère unique près du
+    chemin).
 
 Les fichiers `.blend`, textures et `.glb` ne sont pas ici : ils vivent dans
 `art/blender/` et `public/assets/models/`.
