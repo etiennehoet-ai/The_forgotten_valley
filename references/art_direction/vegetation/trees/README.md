@@ -17,7 +17,7 @@ référence (si elle existe) et les rendus générés du modèle.
 | --- | --- | --- | --- |
 | `basic_tree` | Feuillu rond, arbre de référence (clairières, entrée) | 7,48 m | Livré |
 | `sparse_tree` | Feuillu irrégulier, plus épars et asymétrique, feuillage un peu plus clair/jaune | 7,24 m | Livré |
-| `slender_conifer` | Pin élancé à branches étagées, pentes et arrière-plans montagneux | ~9,5 m (proposé) | À venir |
+| `slender_conifer` | Pin élancé à branches étagées, pentes et arrière-plans montagneux | ~9,5 m (proposé) | Esquisse à valider |
 | `ancient_tree` | Arbre ancien et tortueux, tronc noueux, écorce dédiée grise/claire | plus haut que `basic_tree` | À venir |
 
 ## Contenu actuel
@@ -34,6 +34,14 @@ référence (si elle existe) et les rendus générés du modèle.
   - Modèle : 2 214 triangles, GLB 1,69 Mo, hauteur 7,24 m, 15 masses de feuillage.
 - `slender_conifer/reference/pin_etage_reference.webp` : pin étagé fourni le
   16 décembre 2026 (limite haute, trop réaliste).
+- `slender_conifer/renders/` :
+  - `01_esquisse_avant_apres.png` : pin procédural actuel (avant) contre
+    l'esquisse `slender_conifer` (après), face au soleil et de profil.
+  - `02_esquisse_azimuts.png` : esquisse seule, 4 azimuts.
+  - `03_esquisse_echelle.png` : échelle à caméra égale avec `basic_tree` et le
+    pin procédural.
+  - Esquisse : volumes seuls, couleurs plates (écorce + 4 verts), hauteur
+    9,52 m, envergure ≈ 6,2 m, tronc nu sous ≈ 3,4 m, 5 étages de branches.
 - `ancient_tree/reference/arbre_ancien_tortueux_reference.webp` : arbre ancien
   tortueux (illustration peinte) fourni le 16 décembre 2026 (limite haute, trop
   réaliste).
