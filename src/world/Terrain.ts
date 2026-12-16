@@ -16,6 +16,8 @@ const world = CONFIG.world;
 const GRASS_LOW = new THREE.Color(0x4f6f3c);
 const GRASS_MID = new THREE.Color(0x6a884c);
 const GRASS_DRY = new THREE.Color(0x8c9660);
+const GRASS_WARM = new THREE.Color(0x9a9a5e);
+const MOSS = new THREE.Color(0x5a7a3f);
 const FOREST = new THREE.Color(0x3d5836);
 const ROCK = new THREE.Color(0x8b8d80);
 const ROCK_DARK = new THREE.Color(0x70736a);
@@ -157,6 +159,14 @@ function paintTerrainVertex(
     smoothstep(0.5, 0.8, valueNoise2D(x * 0.045 + 11.3, z * 0.045 + 4.7)) *
     (1 - smoothstep(4, 9, y));
   color.lerp(FOREST, forest * 0.45);
+
+  // Mossy hollows, warm dry patches and fine mottling break up the meadow.
+  const moss = smoothstep(0.55, 0.85, valueNoise2D(x * 0.13 + 21.4, z * 0.13 - 9.8));
+  color.lerp(MOSS, moss * 0.35 * (1 - smoothstep(4, 9, y)));
+  const warm = smoothstep(0.6, 0.9, valueNoise2D(x * 0.09 - 14.2, z * 0.09 + 8.6));
+  color.lerp(GRASS_WARM, warm * 0.3);
+  const mottle = 0.93 + 0.14 * valueNoise2D(x * 0.35 + 5.1, z * 0.35 - 3.7);
+  color.multiplyScalar(mottle);
 
   // Exposed rock on steep slopes and high ridges, with gravel at the foot of slopes.
   const slopeBlend = smoothstep(0.45, 1.05, slope);

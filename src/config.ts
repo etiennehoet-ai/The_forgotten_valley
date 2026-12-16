@@ -96,19 +96,21 @@ export const CONFIG = {
       bottomColor: 0xc5d2cd,
     },
     rocks: {
-      count: 32,
+      count: 48,
     },
     bamboo: {
-      stalks: 340,
+      stalks: 640,
     },
     bushes: {
-      count: 72,
+      count: 160,
     },
     grass: {
-      tufts: 1100,
+      tufts: 2600,
+      flowers: 420,
     },
     backgroundForest: {
-      count: 90,
+      count: 160,
+      broadleaf: 70,
     },
     mountains: {
       foothillCount: 16,

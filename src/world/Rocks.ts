@@ -39,6 +39,8 @@ export const OUTCROPS: ReadonlyArray<{ x: number; z: number; scale: number }> = 
   { x: 23, z: -9, scale: 1.6 },
   { x: 27, z: 25, scale: 1.7 },
   { x: -37, z: 2, scale: 1.9 },
+  { x: 12, z: 30, scale: 1.4 },
+  { x: -38, z: 22, scale: 1.6 },
 ];
 
 const NEAR_PATH_ROCKS: ReadonlyArray<{ z: number; side: 1 | -1; scale: number }> = [
@@ -50,6 +52,10 @@ const NEAR_PATH_ROCKS: ReadonlyArray<{ z: number; side: 1 | -1; scale: number }>
   { z: -16, side: 1, scale: 0.55 },
   { z: 28, side: -1, scale: 0.5 },
   { z: -2, side: -1, scale: 0.6 },
+  { z: 34, side: 1, scale: 0.7 },
+  { z: 12, side: -1, scale: 0.8 },
+  { z: -28, side: 1, scale: 0.9 },
+  { z: -42, side: -1, scale: 0.75 },
 ];
 
 function createRockVariant(seed: number): RockVariant {
@@ -100,7 +106,7 @@ function buildSpecs(): RockSpec[] {
       scaleZ: scale * rng.range(0.85, 1.25),
       yaw: rng.range(0, Math.PI * 2),
       collider,
-      materialIndex: rng.int(0, 1),
+      materialIndex: rng.int(0, 2),
     });
   };
 
@@ -154,7 +160,7 @@ function buildSpecs(): RockSpec[] {
 
   // Larger boulders scattered on the hillsides.
   let attempts = 0;
-  while (specs.length < count && attempts < 300) {
+  while (specs.length < count && attempts < 600) {
     attempts++;
     const z = rng.range(-60, maxZ - 8);
     const side = rng.next() < 0.5 ? -1 : 1;
@@ -198,6 +204,7 @@ export function createRocks(physics: Physics): THREE.Group {
   const materials = [
     new THREE.MeshStandardMaterial({ color: 0x8a877d, roughness: 0.95, flatShading: true }),
     new THREE.MeshStandardMaterial({ color: 0x79766c, roughness: 0.95, flatShading: true }),
+    new THREE.MeshStandardMaterial({ color: 0x7c8470, roughness: 0.95, flatShading: true }),
   ];
   const specs = buildSpecs();
 
@@ -208,7 +215,7 @@ export function createRocks(physics: Physics): THREE.Group {
     roughness: 0.95,
     flatShading: true,
   });
-  const maxPebbles = specs.length * 4;
+  const maxPebbles = specs.length * 5;
   const pebbles = new THREE.InstancedMesh(pebbleGeometry, pebbleMaterial, maxPebbles);
   pebbles.name = 'RockPebbles';
   pebbles.receiveShadow = true;
@@ -262,7 +269,7 @@ export function createRocks(physics: Physics): THREE.Group {
     }
 
     // A few small stones around the rock base.
-    const pebbleCount = pebbleRng.int(2, 3);
+    const pebbleCount = pebbleRng.int(3, 5);
     for (let i = 0; i < pebbleCount; i++) {
       const angle = pebbleRng.range(0, Math.PI * 2);
       const distance = spec.scaleX * pebbleRng.range(0.75, 1.45);

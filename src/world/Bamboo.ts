@@ -27,16 +27,22 @@ const GROVES: readonly Grove[] = [
   // West side of the path.
   { x: -13, z: 31, radius: 7.5, weight: 1.0, height: [6, 10.5] },
   { x: -21, z: 23, radius: 5.5, weight: 0.6, height: [5, 8.5] },
+  { x: -22, z: 38, radius: 5.5, weight: 0.5, height: [5.5, 9] },
+  { x: -30, z: 30, radius: 6, weight: 0.6, height: [5.5, 9.5] },
   { x: -12, z: 3, radius: 6.5, weight: 0.9, height: [6, 11] },
   { x: -21, z: -7, radius: 7, weight: 1.0, height: [7, 11.5] },
   { x: -11, z: -19, radius: 5.5, weight: 0.7, height: [5.5, 9.5] },
   { x: -7, z: -35, radius: 5, weight: 0.6, height: [5, 8.5] },
+  { x: -34, z: -40, radius: 6, weight: 0.6, height: [6, 10] },
   // East side of the path.
+  { x: 16, z: 36, radius: 5.5, weight: 0.5, height: [5, 9] },
   { x: 13, z: 23, radius: 6.5, weight: 0.9, height: [6, 10] },
   { x: 19, z: 9, radius: 7, weight: 1.0, height: [6.5, 11] },
   { x: 12, z: -5, radius: 5.5, weight: 0.7, height: [5.5, 9] },
   { x: 21, z: -19, radius: 6.5, weight: 0.9, height: [6.5, 11] },
   { x: 23, z: -37, radius: 5.5, weight: 0.6, height: [5.5, 9] },
+  { x: 33, z: 2, radius: 6.5, weight: 0.7, height: [6, 10.5] },
+  { x: 36, z: -14, radius: 6, weight: 0.6, height: [5.5, 9.5] },
 ];
 
 interface Stalk {
@@ -74,7 +80,7 @@ function createLeafSprigGeometry(): THREE.BufferGeometry {
 
 /**
  * Bamboo groves on both sides of the path. Stalks and leaf clusters are instanced.
- * Groves have dense cores and sparse fringes; young, mature and tall stalks mix.
+ * Groves have dense cores and sparse fringes; young, mature, tall and old stalks mix.
  * Bamboo is light decoration: it has no physics collider.
  */
 export function createBamboo(): THREE.Group {
@@ -135,16 +141,16 @@ export function createBamboo(): THREE.Group {
     let lightness: number;
     let leafScale: number;
 
-    if (typeRoll < 0.2) {
+    if (typeRoll < 0.18) {
       // Young, short and light stalks.
-      height = baseHeight * rng.range(0.4, 0.55);
-      radius = rng.range(0.032, 0.05);
+      height = baseHeight * rng.range(0.38, 0.55);
+      radius = rng.range(0.03, 0.05);
       leafCount = rng.int(2, 3);
-      hue = rng.range(0.19, 0.24);
-      saturation = rng.range(0.4, 0.5);
-      lightness = rng.range(0.42, 0.5);
+      hue = rng.range(0.19, 0.25);
+      saturation = rng.range(0.4, 0.52);
+      lightness = rng.range(0.42, 0.52);
       leafScale = rng.range(0.6, 0.9);
-    } else if (typeRoll < 0.75) {
+    } else if (typeRoll < 0.6) {
       // Mature stalks.
       height = baseHeight;
       radius = rng.range(0.055, 0.08);
@@ -153,15 +159,24 @@ export function createBamboo(): THREE.Group {
       saturation = rng.range(0.38, 0.48);
       lightness = rng.range(0.34, 0.42);
       leafScale = rng.range(0.8, 1.15);
-    } else {
+    } else if (typeRoll < 0.85) {
       // Tall, thick and darker stalks.
-      height = baseHeight * rng.range(1.05, 1.2);
+      height = baseHeight * rng.range(1.05, 1.22);
       radius = rng.range(0.075, 0.1);
       leafCount = rng.int(5, 6);
       hue = rng.range(0.15, 0.2);
       saturation = rng.range(0.35, 0.45);
       lightness = rng.range(0.3, 0.38);
       leafScale = rng.range(0.95, 1.3);
+    } else {
+      // Old, slender yellow-green culms.
+      height = baseHeight * rng.range(0.78, 0.95);
+      radius = rng.range(0.04, 0.06);
+      leafCount = rng.int(3, 4);
+      hue = rng.range(0.12, 0.17);
+      saturation = rng.range(0.36, 0.48);
+      lightness = rng.range(0.4, 0.5);
+      leafScale = rng.range(0.7, 1.0);
     }
 
     stalks.push({
@@ -170,8 +185,8 @@ export function createBamboo(): THREE.Group {
       z,
       height,
       radius,
-      tiltX: rng.range(-0.05, 0.05),
-      tiltZ: rng.range(-0.05, 0.05),
+      tiltX: rng.range(-0.07, 0.07),
+      tiltZ: rng.range(-0.07, 0.07),
       yaw: rng.range(0, Math.PI * 2),
       hue,
       saturation,
@@ -214,24 +229,24 @@ export function createBamboo(): THREE.Group {
     stalkMesh.setColorAt(index, color);
 
     for (let cluster = 0; cluster < stalk.leafCount; cluster++) {
-      const heightRatio = rng.range(0.5, 0.99);
+      const heightRatio = rng.range(0.45, 0.99);
       const angle = rng.range(0, Math.PI * 2);
-      const spread = rng.range(0.22, 1.0);
+      const spread = rng.range(0.2, 1.15);
       dummy.position.set(
         stalk.x + Math.cos(angle) * spread,
         stalk.y + stalk.height * heightRatio,
         stalk.z + Math.sin(angle) * spread,
       );
       dummy.rotation.set(
-        rng.range(-0.5, 0.5),
+        rng.range(-0.55, 0.55),
         rng.range(0, Math.PI * 2),
-        rng.range(-0.5, 0.5),
+        rng.range(-0.55, 0.55),
       );
-      const scale = stalk.leafScale * rng.range(0.75, 1.2);
+      const scale = stalk.leafScale * rng.range(0.7, 1.25);
       dummy.scale.set(scale, scale, scale);
       dummy.updateMatrix();
       leafMesh.setMatrixAt(leafIndex, dummy.matrix);
-      color.setHSL(rng.range(0.2, 0.3), rng.range(0.38, 0.56), rng.range(0.2, 0.35));
+      color.setHSL(rng.range(0.18, 0.31), rng.range(0.36, 0.58), rng.range(0.18, 0.38));
       leafMesh.setColorAt(leafIndex, color);
       leafIndex++;
     }

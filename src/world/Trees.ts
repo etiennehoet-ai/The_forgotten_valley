@@ -9,6 +9,7 @@ import { isInsideBounds, terrainHeight } from './terrainData';
 interface TreeVariant {
   trunk: THREE.BufferGeometry;
   canopy: THREE.BufferGeometry;
+  trunkColor: number;
   colliderRadius: number;
   colliderHalfHeight: number;
 }
@@ -31,6 +32,13 @@ export const TREE_SPOTS: readonly TreeSpot[] = [
   { x: -7, z: 21, variant: 3, scale: 1.0 },
   { x: 6.5, z: 17, variant: 2, scale: 0.95 },
   { x: -10, z: 34, variant: 3, scale: 1.0 },
+  { x: -14, z: 38, variant: 5, scale: 1.0 },
+  { x: 12, z: 38, variant: 0, scale: 1.0 },
+  { x: 24, z: 36, variant: 6, scale: 1.0 },
+  { x: -16, z: 28, variant: 2, scale: 0.95 },
+  { x: 22, z: 22, variant: 5, scale: 1.05 },
+  { x: -26, z: 32, variant: 4, scale: 1.05 },
+  { x: 30, z: 34, variant: 3, scale: 1.1 },
   // Mid-valley path edges and clearings.
   { x: -8, z: 8, variant: 0, scale: 1.0 },
   { x: 8, z: 2, variant: 4, scale: 1.05 },
@@ -40,6 +48,19 @@ export const TREE_SPOTS: readonly TreeSpot[] = [
   { x: 26, z: 14, variant: 1, scale: 1.05 },
   { x: -24, z: 20, variant: 0, scale: 1.0 },
   { x: 20, z: 30, variant: 2, scale: 1.0 },
+  { x: -18, z: 9, variant: 1, scale: 1.0 },
+  { x: 16, z: 6, variant: 0, scale: 1.0 },
+  { x: -32, z: -2, variant: 2, scale: 1.0 },
+  { x: 30, z: 8, variant: 5, scale: 1.05 },
+  { x: -28, z: -14, variant: 0, scale: 1.0 },
+  { x: 18, z: -24, variant: 1, scale: 1.0 },
+  { x: -26, z: -28, variant: 6, scale: 1.0 },
+  { x: 34, z: 18, variant: 2, scale: 1.0 },
+  { x: -36, z: 26, variant: 3, scale: 1.0 },
+  { x: 38, z: -2, variant: 4, scale: 1.0 },
+  { x: -38, z: -12, variant: 1, scale: 1.0 },
+  { x: -20, z: 19, variant: 6, scale: 0.95 },
+  { x: 24, z: -2, variant: 6, scale: 0.95 },
   // Viewpoint framing and hillsides.
   { x: -34, z: 16, variant: 1, scale: 0.95 },
   { x: -30, z: -8, variant: 3, scale: 1.0 },
@@ -49,6 +70,13 @@ export const TREE_SPOTS: readonly TreeSpot[] = [
   { x: -26, z: -38, variant: 4, scale: 1.05 },
   { x: 40, z: -36, variant: 2, scale: 1.0 },
   { x: -26, z: -46, variant: 1, scale: 1.05 },
+  { x: 18, z: -34, variant: 3, scale: 1.05 },
+  { x: -22, z: -44, variant: 0, scale: 1.0 },
+  { x: 28, z: -44, variant: 5, scale: 1.0 },
+  { x: 42, z: -18, variant: 3, scale: 1.05 },
+  { x: -42, z: 4, variant: 5, scale: 1.0 },
+  { x: -14, z: -52, variant: 4, scale: 1.0 },
+  { x: 30, z: -52, variant: 1, scale: 1.0 },
 ];
 
 /** Vertical color gradient on a canopy: darker underneath, lighter on top. */
@@ -117,6 +145,7 @@ function createRoundTree(seed: number): TreeVariant {
   return {
     trunk: trunkGeometry,
     canopy: canopyGeometry,
+    trunkColor: 0x5c4632,
     colliderRadius: 0.36,
     colliderHalfHeight: 1.7,
   };
@@ -154,6 +183,7 @@ function createPineTree(seed: number): TreeVariant {
   return {
     trunk: trunkGeometry,
     canopy: canopyGeometry,
+    trunkColor: 0x4e3b2c,
     colliderRadius: 0.32,
     colliderHalfHeight: 2.4,
   };
@@ -203,8 +233,97 @@ function createWideTree(seed: number): TreeVariant {
   return {
     trunk: trunkGeometry,
     canopy: canopyGeometry,
+    trunkColor: 0x5a4431,
     colliderRadius: 0.42,
     colliderHalfHeight: 1.4,
+  };
+}
+
+/** Tall slim tree with a pale trunk and a narrow, upright crown. */
+function createSlimTree(seed: number): TreeVariant {
+  const rng = createRandom(seed);
+
+  const trunkGeometry = new THREE.CylinderGeometry(0.14, 0.24, 5.2, 7, 1);
+  trunkGeometry.translate(0, 2.6, 0);
+
+  const canopyParts: THREE.BufferGeometry[] = [];
+  const blobCount = 5;
+  for (let i = 0; i < blobCount; i++) {
+    const blob = new THREE.IcosahedronGeometry(1, 1);
+    const angle = (i / blobCount) * Math.PI * 2 + rng.range(-0.3, 0.3);
+    const ring = i === 0 ? 0 : rng.range(0.45, 0.85);
+    const radius = i === 0 ? rng.range(1.35, 1.55) : rng.range(0.95, 1.3);
+    const centerY = i === 0 ? rng.range(4.4, 4.8) : rng.range(3.4, 6.2);
+    blob.scale(radius, radius * 1.15, radius);
+    blob.rotateY(rng.range(0, Math.PI * 2));
+    blob.translate(Math.cos(angle) * ring, centerY, Math.sin(angle) * ring);
+    canopyParts.push(blob);
+  }
+  const canopyGeometry = mergeParts(canopyParts, 'Unable to build slim tree canopy geometry');
+  paintCanopy(
+    canopyGeometry,
+    new THREE.Color(0x35502f),
+    new THREE.Color(0x6a8a4a),
+    2.6,
+    7.6,
+  );
+
+  return {
+    trunk: trunkGeometry,
+    canopy: canopyGeometry,
+    trunkColor: 0x8a7a66,
+    colliderRadius: 0.28,
+    colliderHalfHeight: 2.3,
+  };
+}
+
+/** Flowering tree with a low spreading crown of soft pink blossom. */
+function createBlossomTree(seed: number): TreeVariant {
+  const rng = createRandom(seed);
+
+  const trunkParts: THREE.BufferGeometry[] = [];
+  const trunk = new THREE.CylinderGeometry(0.18, 0.32, 2.6, 7, 1);
+  trunk.translate(0, 1.3, 0);
+  trunkParts.push(trunk);
+
+  for (let i = 0; i < 3; i++) {
+    const branch = new THREE.CylinderGeometry(0.07, 0.14, 1.8, 5, 1);
+    branch.translate(0, 0.9, 0);
+    branch.rotateZ(rng.range(0.65, 0.95) * (i % 2 === 0 ? 1 : -1));
+    branch.rotateY((i / 3) * Math.PI * 2 + rng.range(-0.3, 0.3));
+    branch.translate(0, rng.range(1.7, 2.2), 0);
+    trunkParts.push(branch);
+  }
+  const trunkGeometry = mergeParts(trunkParts, 'Unable to build blossom tree trunk geometry');
+
+  const canopyParts: THREE.BufferGeometry[] = [];
+  const blobCount = 7;
+  for (let i = 0; i < blobCount; i++) {
+    const blob = new THREE.IcosahedronGeometry(1, 1);
+    const angle = (i / blobCount) * Math.PI * 2 + rng.range(-0.3, 0.3);
+    const ring = i === 0 ? 0 : rng.range(1.0, 1.9);
+    const radius = i === 0 ? rng.range(1.3, 1.5) : rng.range(0.85, 1.25);
+    const centerY = i === 0 ? rng.range(3.4, 3.7) : rng.range(2.6, 3.9);
+    blob.scale(radius, radius * 0.8, radius);
+    blob.rotateY(rng.range(0, Math.PI * 2));
+    blob.translate(Math.cos(angle) * ring, centerY, Math.sin(angle) * ring);
+    canopyParts.push(blob);
+  }
+  const canopyGeometry = mergeParts(canopyParts, 'Unable to build blossom tree canopy geometry');
+  paintCanopy(
+    canopyGeometry,
+    new THREE.Color(0xd99aa8),
+    new THREE.Color(0xfbe0e6),
+    1.9,
+    4.6,
+  );
+
+  return {
+    trunk: trunkGeometry,
+    canopy: canopyGeometry,
+    trunkColor: 0x4a3628,
+    colliderRadius: 0.34,
+    colliderHalfHeight: 1.3,
   };
 }
 
@@ -248,55 +367,121 @@ function createBackgroundTreeGeometry(): THREE.BufferGeometry {
   return mergeParts(parts, 'Unable to build background tree geometry');
 }
 
+/** Simple low-poly broadleaf tree used to mix into the distant forest. */
+function createBackgroundBroadleafGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+
+  const trunk = new THREE.CylinderGeometry(0.18, 0.3, 2.2, 5, 1).toNonIndexed();
+  trunk.translate(0, 1.1, 0);
+  const trunkColors = new Float32Array(trunk.attributes.position.count * 3);
+  const brown = new THREE.Color(0x54412f);
+  for (let i = 0; i < trunk.attributes.position.count; i++) {
+    trunkColors[i * 3] = brown.r;
+    trunkColors[i * 3 + 1] = brown.g;
+    trunkColors[i * 3 + 2] = brown.b;
+  }
+  trunk.setAttribute('color', new THREE.BufferAttribute(trunkColors, 3));
+  parts.push(trunk);
+
+  const rng = createRandom(6631);
+  const blobParts: THREE.BufferGeometry[] = [];
+  const blobs = [
+    { x: 0, y: 3.6, z: 0, r: 1.9 },
+    { x: 1.1, y: 3.0, z: 0.3, r: 1.3 },
+    { x: -1.0, y: 3.1, z: -0.4, r: 1.25 },
+    { x: 0.2, y: 4.4, z: -0.5, r: 1.2 },
+  ];
+  for (const blob of blobs) {
+    const geometry = new THREE.IcosahedronGeometry(blob.r, 1);
+    geometry.scale(1, 0.78, 1);
+    geometry.rotateY(rng.range(0, Math.PI * 2));
+    geometry.translate(blob.x, blob.y, blob.z);
+    blobParts.push(geometry);
+  }
+  const canopy = mergeParts(blobParts, 'Unable to build background broadleaf geometry');
+  paintCanopy(
+    canopy,
+    new THREE.Color(0x3d5a35),
+    new THREE.Color(0x6a8a4c),
+    2.2,
+    5.6,
+  );
+  parts.push(canopy);
+
+  return mergeParts(parts, 'Unable to build background broadleaf geometry');
+}
+
 /** Instanced forest on the outer hills, outside the playable bounds. No colliders. */
-function createBackgroundForest(): THREE.InstancedMesh {
-  const { count } = CONFIG.world.backgroundForest;
+function createBackgroundForest(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'BackgroundForestGroup';
+  const { count, broadleaf } = CONFIG.world.backgroundForest;
   const rng = createRandom(7741);
-  const geometry = createBackgroundTreeGeometry();
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 1,
     flatShading: true,
   });
-  const mesh = new THREE.InstancedMesh(geometry, material, count);
-  mesh.name = 'BackgroundForest';
+
+  const conifers = new THREE.InstancedMesh(createBackgroundTreeGeometry(), material, count);
+  conifers.name = 'BackgroundForest';
+  const broadleaves = new THREE.InstancedMesh(
+    createBackgroundBroadleafGeometry(),
+    material,
+    broadleaf,
+  );
+  broadleaves.name = 'BackgroundBroadleaf';
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
-  let placed = 0;
-  let attempts = 0;
 
-  while (placed < count && attempts < count * 12) {
-    attempts++;
-    const angle = rng.range(0, Math.PI * 2);
-    const radius = rng.range(58, 112);
-    const x = Math.cos(angle) * radius;
-    const z = -6 + Math.sin(angle) * radius;
-    if (isInsideBounds(x, z, 4)) continue;
-    const y = terrainHeight(x, z);
-    if (y < 5 || y > 42) continue;
+  const place = (
+    mesh: THREE.InstancedMesh,
+    target: number,
+    minRadius: number,
+    maxRadius: number,
+    minHeight: number,
+    maxHeight: number,
+    minScale: number,
+    maxScale: number,
+  ): void => {
+    let placed = 0;
+    let attempts = 0;
+    while (placed < target && attempts < target * 14) {
+      attempts++;
+      const angle = rng.range(0, Math.PI * 2);
+      const radius = rng.range(minRadius, maxRadius);
+      const x = Math.cos(angle) * radius;
+      const z = -6 + Math.sin(angle) * radius;
+      if (isInsideBounds(x, z, 4)) continue;
+      const y = terrainHeight(x, z);
+      if (y < minHeight || y > maxHeight) continue;
 
-    const scale = rng.range(0.9, 1.7);
-    dummy.position.set(x, y - 0.2, z);
-    dummy.rotation.set(0, rng.range(0, Math.PI * 2), 0);
-    dummy.scale.set(scale, scale * rng.range(0.9, 1.2), scale);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(placed, dummy.matrix);
-    const shade = rng.range(0.82, 1.0);
-    color.setRGB(shade, shade, shade);
-    mesh.setColorAt(placed, color);
-    placed++;
-  }
+      const scale = rng.range(minScale, maxScale);
+      dummy.position.set(x, y - 0.2, z);
+      dummy.rotation.set(0, rng.range(0, Math.PI * 2), 0);
+      dummy.scale.set(scale, scale * rng.range(0.9, 1.2), scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(placed, dummy.matrix);
+      const shade = rng.range(0.78, 1.04);
+      color.setRGB(shade * rng.range(0.9, 1.02), shade, shade * rng.range(0.86, 1.0));
+      mesh.setColorAt(placed, color);
+      placed++;
+    }
+    mesh.count = placed;
+  };
 
-  mesh.count = placed;
-  refreshInstances(mesh);
-  return mesh;
+  place(conifers, count, 58, 112, 5, 42, 0.9, 1.7);
+  place(broadleaves, broadleaf, 56, 104, 4, 30, 0.9, 1.6);
+  refreshInstances(conifers, broadleaves);
+  group.add(conifers, broadleaves);
+  return group;
 }
 
 /**
- * Trees of the valley: five silhouettes (three broadleaf, one pine, one wide tree)
- * instanced per variant, plus a distant forest on the outer hills.
- * Trunks inside the playable area have cylinder colliders.
+ * Trees of the valley: seven silhouettes (three broadleaf, one pine, one wide tree,
+ * one slim pale tree, one flowering tree) instanced per variant, plus a mixed distant
+ * forest on the outer hills. Trunks inside the playable area have cylinder colliders.
  */
 export function createTrees(physics: Physics): THREE.Group {
   const group = new THREE.Group();
@@ -308,9 +493,11 @@ export function createTrees(physics: Physics): THREE.Group {
     createRoundTree(3613),
     createPineTree(4521),
     createWideTree(5431),
+    createSlimTree(6547),
+    createBlossomTree(7653),
   ];
   const trunkMaterial = new THREE.MeshStandardMaterial({
-    color: 0x5c4632,
+    color: 0xffffff,
     roughness: 0.95,
     flatShading: true,
   });
@@ -326,9 +513,10 @@ export function createTrees(physics: Physics): THREE.Group {
   );
 
   for (const spot of TREE_SPOTS) {
-    const variant = variants[spot.variant % variants.length];
-    const y = terrainHeight(spot.x, spot.z) - 0.1;
-    spotsByVariant[spot.variant % variants.length].push({
+    const variantIndex = spot.variant % variants.length;
+    const variant = variants[variantIndex];
+    const y = terrainHeight(spot.x, spot.z) - 0.2;
+    spotsByVariant[variantIndex].push({
       x: spot.x,
       y,
       z: spot.z,
@@ -345,6 +533,7 @@ export function createTrees(physics: Physics): THREE.Group {
   }
 
   const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
   variants.forEach((variant, variantIndex) => {
     const entries = spotsByVariant[variantIndex];
     if (entries.length === 0) return;
@@ -365,6 +554,18 @@ export function createTrees(physics: Physics): THREE.Group {
       dummy.updateMatrix();
       trunks.setMatrixAt(index, dummy.matrix);
       canopies.setMatrixAt(index, dummy.matrix);
+
+      const trunkShade = rng.range(0.88, 1.1);
+      color.setHex(variant.trunkColor).multiplyScalar(trunkShade);
+      trunks.setColorAt(index, color);
+
+      const canopyShade = rng.range(0.88, 1.08);
+      color.setRGB(
+        canopyShade * rng.range(0.94, 1.04),
+        canopyShade,
+        canopyShade * rng.range(0.9, 1.02),
+      );
+      canopies.setColorAt(index, color);
     });
 
     refreshInstances(trunks, canopies);

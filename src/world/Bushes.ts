@@ -33,9 +33,28 @@ function createShrubGeometry(): THREE.BufferGeometry {
   return mergeParts(parts, 'Unable to build shrub geometry');
 }
 
+/** Tall upright shrub made of four stacked elongated blobs. */
+function createTallShrubGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const blobs = [
+    { x: 0, y: 0.75, z: 0, sx: 0.5, sy: 0.85, sz: 0.5 },
+    { x: 0.35, y: 0.55, z: 0.15, sx: 0.38, sy: 0.65, sz: 0.38 },
+    { x: -0.32, y: 0.5, z: -0.18, sx: 0.36, sy: 0.6, sz: 0.36 },
+    { x: 0.05, y: 0.45, z: 0.32, sx: 0.34, sy: 0.55, sz: 0.34 },
+  ];
+  for (const blob of blobs) {
+    const geometry = new THREE.IcosahedronGeometry(1, 1);
+    geometry.scale(blob.sx, blob.sy, blob.sz);
+    geometry.translate(blob.x, blob.y, blob.z);
+    parts.push(geometry);
+  }
+  return mergeParts(parts, 'Unable to build tall shrub geometry');
+}
+
 /**
  * Low bush clumps in small groups: under trees, at rock bases, along path edges
- * and around the temple plateau. Two shapes, instanced, no physics collider.
+ * and around the temple plateau. Three shapes (round clump, wide shrub, tall shrub),
+ * varied greens with a few flowering or reddish shrubs. Instanced, no physics collider.
  */
 export function createBushes(): THREE.Group {
   const group = new THREE.Group();
@@ -62,12 +81,17 @@ export function createBushes(): THREE.Group {
   shrubMesh.name = 'BushShrubs';
   shrubMesh.castShadow = true;
   shrubMesh.receiveShadow = true;
+  const tallMesh = new THREE.InstancedMesh(createTallShrubGeometry(), material, count);
+  tallMesh.name = 'BushTall';
+  tallMesh.castShadow = true;
+  tallMesh.receiveShadow = true;
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
   let roundPlaced = 0;
   let shrubPlaced = 0;
-  const total = (): number => roundPlaced + shrubPlaced;
+  let tallPlaced = 0;
+  const total = (): number => roundPlaced + shrubPlaced + tallPlaced;
 
   const gateZ = CONFIG.world.gate.z;
   const gateX = pathCenterX(gateZ);
@@ -81,14 +105,15 @@ export function createBushes(): THREE.Group {
     if (Math.hypot(x - gateX, z - gateZ) < 4.5) return false;
     if (Math.hypot(x - junction.x, z - junction.z) < 3.5) return false;
     if (Math.hypot(x, z - spawnZ) < 4) return false;
-    return terrainHeight(x, z) <= 11;
+    return terrainHeight(x, z) <= 11.5;
   };
 
-  const place = (x: number, z: number, scale: number, wide: boolean): void => {
+  const place = (x: number, z: number, scale: number, shape: number): void => {
     const y = terrainHeight(x, z);
-    if (wide) {
+    const yaw = rng.range(0, Math.PI * 2);
+    if (shape === 1) {
       dummy.position.set(x, y + 0.05, z);
-      dummy.rotation.set(0, rng.range(0, Math.PI * 2), 0);
+      dummy.rotation.set(0, yaw, 0);
       dummy.scale.set(
         scale * rng.range(0.95, 1.25),
         scale * rng.range(0.75, 1.0),
@@ -96,12 +121,34 @@ export function createBushes(): THREE.Group {
       );
       dummy.updateMatrix();
       shrubMesh.setMatrixAt(shrubPlaced, dummy.matrix);
-      color.setHSL(rng.range(0.18, 0.27), rng.range(0.35, 0.5), rng.range(0.24, 0.34));
+      if (rng.next() < 0.08) {
+        // Reddish autumn shrub.
+        color.setHSL(rng.range(0.04, 0.1), rng.range(0.34, 0.46), rng.range(0.28, 0.36));
+      } else {
+        color.setHSL(rng.range(0.17, 0.28), rng.range(0.34, 0.5), rng.range(0.22, 0.34));
+      }
       shrubMesh.setColorAt(shrubPlaced, color);
       shrubPlaced++;
+    } else if (shape === 2) {
+      dummy.position.set(x, y + 0.02, z);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(
+        scale * rng.range(0.8, 1.1),
+        scale * rng.range(0.85, 1.2),
+        scale * rng.range(0.8, 1.1),
+      );
+      dummy.updateMatrix();
+      tallMesh.setMatrixAt(tallPlaced, dummy.matrix);
+      if (rng.next() < 0.07) {
+        color.setHSL(rng.range(0.93, 0.98), rng.range(0.2, 0.32), rng.range(0.64, 0.72));
+      } else {
+        color.setHSL(rng.range(0.2, 0.3), rng.range(0.36, 0.52), rng.range(0.22, 0.34));
+      }
+      tallMesh.setColorAt(tallPlaced, color);
+      tallPlaced++;
     } else {
       dummy.position.set(x, y + scale * 0.32, z);
-      dummy.rotation.set(0, rng.range(0, Math.PI * 2), 0);
+      dummy.rotation.set(0, yaw, 0);
       dummy.scale.set(
         scale * rng.range(0.85, 1.15),
         scale * rng.range(0.65, 0.85),
@@ -109,7 +156,12 @@ export function createBushes(): THREE.Group {
       );
       dummy.updateMatrix();
       roundMesh.setMatrixAt(roundPlaced, dummy.matrix);
-      color.setHSL(rng.range(0.23, 0.31), rng.range(0.38, 0.52), rng.range(0.22, 0.31));
+      if (rng.next() < 0.07) {
+        // Flowering shrub.
+        color.setHSL(rng.range(0.93, 0.98), rng.range(0.2, 0.32), rng.range(0.64, 0.72));
+      } else {
+        color.setHSL(rng.range(0.22, 0.32), rng.range(0.36, 0.54), rng.range(0.2, 0.32));
+      }
       roundMesh.setColorAt(roundPlaced, color);
       roundPlaced++;
     }
@@ -119,7 +171,9 @@ export function createBushes(): THREE.Group {
     if (total() >= count) return false;
     if (!isOpen(x, z)) return false;
     if (distanceToPath(x, z) < halfWidth + 1.2) return false;
-    place(x, z, rng.range(minScale, maxScale), rng.next() < 0.4);
+    const shapeRoll = rng.next();
+    const shape = shapeRoll < 0.5 ? 0 : shapeRoll < 0.82 ? 1 : 2;
+    place(x, z, rng.range(minScale, maxScale), shape);
     return true;
   };
 
@@ -152,16 +206,16 @@ export function createBushes(): THREE.Group {
   let z = startZ - 1;
   while (z > CONFIG.world.temple.z + 7.5 && total() < count) {
     const side = rng.next() < 0.5 ? -1 : 1;
-    const clusterSize = rng.int(1, 3);
+    const clusterSize = rng.int(1, 4);
     for (let i = 0; i < clusterSize && total() < count; i++) {
-      const offset = halfWidth + rng.range(1.6, 4.4) + i * 0.5;
+      const offset = halfWidth + rng.range(1.6, 4.6) + i * 0.5;
       tryPlace(pathCenterX(z) + side * offset, z + rng.range(-1.2, 1.2), 0.42, 0.82);
     }
-    z -= rng.range(3.2, 6.2);
+    z -= rng.range(2.4, 4.8);
   }
 
   // A few clumps around the temple plateau, away from the stairs approach.
-  for (let i = 0; i < 12 && total() < count; i++) {
+  for (let i = 0; i < 20 && total() < count; i++) {
     const angle = rng.range(0, Math.PI * 2);
     if (Math.abs(angle - Math.PI / 2) < 0.5) continue;
     const radius = rng.range(16.5, 20);
@@ -175,7 +229,7 @@ export function createBushes(): THREE.Group {
 
   // Fill any remaining spots along the path edges.
   let attempts = 0;
-  while (total() < count && attempts < 400) {
+  while (total() < count && attempts < 600) {
     attempts++;
     const sampleZ = rng.range(-44, 40);
     const side = rng.next() < 0.5 ? -1 : 1;
@@ -185,7 +239,8 @@ export function createBushes(): THREE.Group {
 
   roundMesh.count = roundPlaced;
   shrubMesh.count = shrubPlaced;
-  refreshInstances(roundMesh, shrubMesh);
-  group.add(roundMesh, shrubMesh);
+  tallMesh.count = tallPlaced;
+  refreshInstances(roundMesh, shrubMesh, tallMesh);
+  group.add(roundMesh, shrubMesh, tallMesh);
   return group;
 }
