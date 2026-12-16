@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { smoothstep, valueNoise2D } from '../utils/math';
 import { createRandom } from '../utils/random';
+import { bambooCoreFactor } from './Bamboo';
 import { mergeParts, refreshInstances } from './meshUtils';
 import {
   distanceToPath,
@@ -137,11 +138,16 @@ export function createGrass(): THREE.Group {
     if (!isClear(x, z, 0.4, 0.5)) continue;
     const y = terrainHeight(x, z);
 
-    // Patchy meadows: dense patches, thin areas, and a fringe along the path.
+    // Patchy meadows: dense patches, thin areas, a fuller fringe along the path,
+    // and thinner growth inside bamboo grove cores.
     const patch = valueNoise2D(x * 0.085 + 7.7, z * 0.085 - 3.4);
-    const nearPath = 1 - smoothstep(halfWidth + 0.5, halfWidth + 5, pathDistance);
+    const nearPath = 1 - smoothstep(halfWidth + 0.5, halfWidth + 6.5, pathDistance);
     const forest = smoothstep(0.5, 0.8, valueNoise2D(x * 0.045 + 11.3, z * 0.045 + 4.7));
-    const accept = Math.max(smoothstep(0.38, 0.66, patch), nearPath * 0.6) * (1 - forest * 0.45);
+    const groveCore = bambooCoreFactor(x, z);
+    const accept =
+      Math.max(smoothstep(0.34, 0.64, patch), nearPath * 0.8) *
+      (1 - forest * 0.45) *
+      (1 - groveCore * 0.75);
     if (tuftRng.next() > accept) continue;
 
     const tall = smoothstep(0.5, 0.8, patch);
@@ -197,7 +203,9 @@ export function createGrass(): THREE.Group {
     if (!isClear(x, z, 0.7, 0.7)) continue;
     const patch = valueNoise2D(x * 0.085 + 7.7, z * 0.085 - 3.4);
     const forest = smoothstep(0.5, 0.8, valueNoise2D(x * 0.045 + 11.3, z * 0.045 + 4.7));
-    const accept = smoothstep(0.56, 0.82, patch) * (1 - forest * 0.7);
+    const groveCore = bambooCoreFactor(x, z);
+    if (groveCore > 0.5) continue;
+    const accept = smoothstep(0.56, 0.82, patch) * (1 - forest * 0.7) * (1 - groveCore * 0.8);
     if (flowerRng.next() > accept) continue;
 
     const scale = flowerRng.range(0.8, 1.3);

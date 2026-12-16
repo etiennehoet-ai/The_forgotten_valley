@@ -29,7 +29,7 @@ export function createWorld(physics: Physics): THREE.Group {
     createPath(),
     createGate(physics),
     createRocks(physics),
-    createBamboo(),
+    createBamboo(physics),
     createTrees(physics),
     createBushes(),
     createGrass(),

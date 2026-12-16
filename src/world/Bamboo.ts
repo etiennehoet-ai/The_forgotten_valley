@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
+import type { Physics } from '../physics/Physics';
+import { smoothstep } from '../utils/math';
 import { createRandom } from '../utils/random';
 import { mergeParts, refreshInstances } from './meshUtils';
 import {
@@ -45,6 +47,19 @@ const GROVES: readonly Grove[] = [
   { x: 36, z: -14, radius: 6, weight: 0.6, height: [5.5, 9.5] },
 ];
 
+/**
+ * Strength of the bamboo grove core at a point: 1 in the dense center, 0 outside.
+ * Grass and wildflowers thin out inside grove cores.
+ */
+export function bambooCoreFactor(x: number, z: number): number {
+  let core = 0;
+  for (const grove of GROVES) {
+    const distance = Math.hypot(x - grove.x, z - grove.z) / grove.radius;
+    core = Math.max(core, 1 - smoothstep(0.35, 0.75, distance));
+  }
+  return core;
+}
+
 interface Stalk {
   x: number;
   y: number;
@@ -60,6 +75,9 @@ interface Stalk {
   leafCount: number;
   leafScale: number;
 }
+
+/** Stalks at or above this radius get a physics collider; thin and young stalks stay walk-through. */
+const THICK_STALK_RADIUS = 0.065;
 
 /** A small sprig of drooping bamboo blades, instanced as leaf clusters. */
 function createLeafSprigGeometry(): THREE.BufferGeometry {
@@ -81,9 +99,9 @@ function createLeafSprigGeometry(): THREE.BufferGeometry {
 /**
  * Bamboo groves on both sides of the path. Stalks and leaf clusters are instanced.
  * Groves have dense cores and sparse fringes; young, mature, tall and old stalks mix.
- * Bamboo is light decoration: it has no physics collider.
+ * Thick stalks get a thin cylinder collider; thin and young stalks have none.
  */
-export function createBamboo(): THREE.Group {
+export function createBamboo(physics: Physics): THREE.Group {
   const group = new THREE.Group();
   group.name = 'Bamboo';
 
@@ -179,9 +197,10 @@ export function createBamboo(): THREE.Group {
       leafScale = rng.range(0.7, 1.0);
     }
 
+    const baseY = terrainHeight(x, z) - 0.05;
     stalks.push({
       x,
-      y: terrainHeight(x, z) - 0.05,
+      y: baseY,
       z,
       height,
       radius,
@@ -194,6 +213,9 @@ export function createBamboo(): THREE.Group {
       leafCount,
       leafScale,
     });
+    if (radius >= THICK_STALK_RADIUS) {
+      physics.addCylinder(x, baseY + height / 2, z, radius * 0.85, height / 2);
+    }
   }
 
   const stalkGeometry = new THREE.CylinderGeometry(0.85, 1, 1, 6, 1);

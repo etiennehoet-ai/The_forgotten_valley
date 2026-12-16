@@ -105,7 +105,7 @@ export const CONFIG = {
       count: 160,
     },
     grass: {
-      tufts: 2600,
+      tufts: 3000,
       flowers: 420,
     },
     backgroundForest: {
