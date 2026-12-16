@@ -4,6 +4,7 @@ import type { Physics } from '../physics/Physics';
 import { clamp } from '../utils/math';
 import { createRandom } from '../utils/random';
 import { mergeParts, paintGeometryColor, refreshInstances } from './meshUtils';
+import type { WorldModels } from './modelAssets';
 import { isInsideBounds, terrainHeight } from './terrainData';
 
 interface TreeVariant {
@@ -19,6 +20,8 @@ export interface TreeSpot {
   z: number;
   variant: number;
   scale: number;
+  /** Uses the loaded Blender model instead of the procedural variant when available. */
+  model?: 'round';
 }
 
 /**
@@ -26,14 +29,14 @@ export interface TreeSpot {
  * Spots stay clear of the path, the trail, the viewpoint sight line and the temple plateau.
  */
 export const TREE_SPOTS: readonly TreeSpot[] = [
-  // Entrance meadow and gate framing.
+  // Entrance meadow and gate framing. Four spots use the Blender round tree (model: 'round').
   { x: -7, z: 30, variant: 1, scale: 1.05 },
-  { x: 7.5, z: 29, variant: 0, scale: 0.95 },
-  { x: -7, z: 21, variant: 3, scale: 1.0 },
-  { x: 6.5, z: 17, variant: 2, scale: 0.95 },
+  { x: 7.5, z: 29, variant: 0, scale: 0.95, model: 'round' },
+  { x: -7, z: 21, variant: 3, scale: 1.0, model: 'round' },
+  { x: 6.5, z: 17, variant: 2, scale: 0.95, model: 'round' },
   { x: -10, z: 34, variant: 3, scale: 1.0 },
   { x: -14, z: 38, variant: 5, scale: 1.0 },
-  { x: 12, z: 38, variant: 0, scale: 1.0 },
+  { x: 12, z: 38, variant: 0, scale: 1.0, model: 'round' },
   { x: 24, z: 36, variant: 6, scale: 1.0 },
   { x: -16, z: 28, variant: 2, scale: 0.95 },
   { x: 22, z: 22, variant: 5, scale: 1.05 },
@@ -582,8 +585,9 @@ function createBackgroundForest(): THREE.Group {
  * Trees of the valley: seven silhouettes (three broadleaf, one pine, one wide tree,
  * one slim pale tree, one flowering tree) instanced per variant, plus a mixed distant
  * forest on the outer hills. Trunks inside the playable area have cylinder colliders.
+ * Spots flagged `model: 'round'` use the loaded Blender tree when it is available.
  */
-export function createTrees(physics: Physics): THREE.Group {
+export function createTrees(physics: Physics, models: WorldModels): THREE.Group {
   const group = new THREE.Group();
   group.name = 'Trees';
 
@@ -608,11 +612,30 @@ export function createTrees(physics: Physics): THREE.Group {
   });
 
   const rng = createRandom(4471);
+  // Separate RNG so model tree scales do not shift procedural tree placement.
+  const modelRng = createRandom(4472);
   const spotsByVariant = variants.map(
     () => [] as { x: number; y: number; z: number; yaw: number; scale: number }[],
   );
+  const modelSpots: { x: number; y: number; z: number; yaw: number; scale: number }[] = [];
+  const roundTree = models.roundTree;
 
   for (const spot of TREE_SPOTS) {
+    const yaw = rng.range(0, Math.PI * 2);
+    if (roundTree && spot.model === 'round') {
+      // Root flare sinks slightly into the ground; size varies moderately, never stretched.
+      const y = terrainHeight(spot.x, spot.z) - 0.08;
+      const scale = spot.scale * modelRng.range(0.94, 1.1);
+      modelSpots.push({ x: spot.x, y, z: spot.z, yaw, scale });
+      physics.addCylinder(
+        spot.x,
+        y + roundTree.colliderHalfHeight * scale,
+        spot.z,
+        roundTree.colliderRadius * scale,
+        roundTree.colliderHalfHeight * scale,
+      );
+      continue;
+    }
     const variantIndex = spot.variant % variants.length;
     const variant = variants[variantIndex];
     const y = terrainHeight(spot.x, spot.z) - 0.2;
@@ -620,7 +643,7 @@ export function createTrees(physics: Physics): THREE.Group {
       x: spot.x,
       y,
       z: spot.z,
-      yaw: rng.range(0, Math.PI * 2),
+      yaw,
       scale: spot.scale,
     });
     physics.addCylinder(
@@ -671,6 +694,31 @@ export function createTrees(physics: Physics): THREE.Group {
     refreshInstances(trunks, canopies);
     group.add(trunks, canopies);
   });
+
+  // Blender round tree: one InstancedMesh per part (bark, leaf cards, foliage cores).
+  if (roundTree) {
+    const modelGroup = new THREE.Group();
+    modelGroup.name = 'TreeModelRound';
+    for (const part of roundTree.parts) {
+      const mesh = new THREE.InstancedMesh(part.geometry, part.material, modelSpots.length);
+      mesh.name = `TreeModel${part.material.name || 'Part'}`;
+      mesh.castShadow = part.castShadow;
+      mesh.receiveShadow = true;
+      modelSpots.forEach((entry, index) => {
+        dummy.position.set(entry.x, entry.y, entry.z);
+        dummy.rotation.set(0, entry.yaw, 0);
+        dummy.scale.setScalar(entry.scale);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(index, dummy.matrix);
+        const shade = modelRng.range(0.9, 1.06);
+        color.setRGB(shade * modelRng.range(0.95, 1.04), shade, shade * modelRng.range(0.88, 1.0));
+        mesh.setColorAt(index, color);
+      });
+      refreshInstances(mesh);
+      modelGroup.add(mesh);
+    }
+    group.add(modelGroup);
+  }
 
   group.add(createBackgroundForest());
   return group;

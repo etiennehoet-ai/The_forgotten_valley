@@ -4,6 +4,7 @@ import { createBamboo } from './Bamboo';
 import { createBushes } from './Bushes';
 import { createGate } from './Gate';
 import { createGrass } from './Grass';
+import type { WorldModels } from './modelAssets';
 import { createMountains } from './Mountains';
 import { createPath } from './Path';
 import { createRocks } from './Rocks';
@@ -18,7 +19,7 @@ import { createViewpoint } from './Viewpoint';
  * Assembles terrain, path, secondary trail, entrance gate, rocks, vegetation,
  * temple, viewpoint, background mountains and sky.
  */
-export function createWorld(physics: Physics): THREE.Group {
+export function createWorld(physics: Physics, models: WorldModels): THREE.Group {
   const group = new THREE.Group();
   group.name = 'World';
 
@@ -30,7 +31,7 @@ export function createWorld(physics: Physics): THREE.Group {
     createGate(physics),
     createRocks(physics),
     createBamboo(physics),
-    createTrees(physics),
+    createTrees(physics, models),
     createBushes(),
     createGrass(),
     createTemple(physics),

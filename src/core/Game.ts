@@ -6,6 +6,7 @@ import { ThirdPersonCamera } from '../player/ThirdPersonCamera';
 import type { Physics } from '../physics/Physics';
 import { Ui } from '../ui/Ui';
 import { createLighting, type Lighting } from '../world/Lighting';
+import type { WorldModels } from '../world/modelAssets';
 import { getSpawnPoint } from '../world/terrainData';
 import { createWorld } from '../world/World';
 import { Input, type LookMode } from './Input';
@@ -34,7 +35,7 @@ export class Game {
   private dragLookFallback = false;
   private lastTime = 0;
 
-  constructor(container: HTMLElement, physics: Physics) {
+  constructor(container: HTMLElement, physics: Physics, models: WorldModels) {
     this.container = container;
     this.physics = physics;
     this.renderer = new Renderer(container);
@@ -55,7 +56,7 @@ export class Game {
     );
 
     this.lighting = createLighting();
-    this.scene.add(this.lighting.group, createWorld(physics));
+    this.scene.add(this.lighting.group, createWorld(physics, models));
 
     // Updates the physics query structures before the camera ray casts.
     physics.step();
