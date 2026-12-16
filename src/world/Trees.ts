@@ -43,7 +43,7 @@ interface ModelSpot {
  * Spots stay clear of the path, the trail, the viewpoint sight line and the temple plateau.
  */
 export const TREE_SPOTS: readonly TreeSpot[] = [
-  // Entrance meadow and gate framing. Four spots use the Blender basic tree (model: 'basic').
+  // Entrance meadow and gate framing. Four spots use the Blender basic tree, two the sparse tree.
   { x: -7, z: 30, variant: 1, scale: 1.05 },
   { x: 7.5, z: 29, variant: 0, scale: 0.95, model: 'basic' },
   { x: -7, z: 21, variant: 3, scale: 1.0, model: 'basic' },
@@ -56,7 +56,7 @@ export const TREE_SPOTS: readonly TreeSpot[] = [
   { x: 22, z: 22, variant: 5, scale: 1.05, model: 'sparse' },
   { x: -26, z: 32, variant: 4, scale: 1.05 },
   { x: 30, z: 34, variant: 3, scale: 1.1 },
-  // Mid-valley path edges and clearings. Eight spots use the Blender sparse tree (model: 'sparse').
+  // Mid-valley path edges and clearings (five spots use the Blender sparse tree).
   { x: -8, z: 8, variant: 0, scale: 1.0, model: 'sparse' },
   { x: 8, z: 2, variant: 4, scale: 1.05 },
   { x: -18, z: 4, variant: 2, scale: 0.95 },
@@ -628,9 +628,7 @@ export function createTrees(physics: Physics, models: WorldModels): THREE.Group 
   const rng = createRandom(4471);
   // Separate RNG so model tree scales do not shift procedural tree placement.
   const modelRng = createRandom(4472);
-  const spotsByVariant = variants.map(
-    () => [] as { x: number; y: number; z: number; yaw: number; scale: number }[],
-  );
+  const spotsByVariant = variants.map(() => [] as ModelSpot[]);
   const modelTrees: Record<ModelKind, TreeModel | null> = {
     basic: models.basicTree,
     sparse: models.sparseTree,
