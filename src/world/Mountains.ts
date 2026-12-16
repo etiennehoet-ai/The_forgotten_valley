@@ -14,6 +14,7 @@ interface MountainBand {
   /** Extra height toward the back of the valley (-z). */
   backBoost: number;
   material: THREE.Material;
+  extraPeaks?: readonly Peak[];
 }
 
 interface Peak {
@@ -130,6 +131,7 @@ export function createMountains(): THREE.Group {
       baseY: -8,
       backBoost: 0.3,
       material: nearMaterial,
+      extraPeaks: HERO_PEAKS,
     },
     {
       count: farCount,
@@ -156,12 +158,15 @@ export function createMountains(): THREE.Group {
         angle,
         distance: rng.range(band.distance[0], band.distance[1]),
         radius: rng.range(band.radius[0], band.radius[1]),
-        height: rng.range(band.height[0], band.height[1]) * (1 + band.backBoost * back) * (1 - 0.14 * front),
+        height:
+          rng.range(band.height[0], band.height[1]) *
+          (1 + band.backBoost * back) *
+          (1 - 0.14 * front),
         seed: band.seed + i * 17.3,
       });
     }
-    if (band.material === nearMaterial) {
-      peaks.push(...HERO_PEAKS);
+    if (band.extraPeaks) {
+      peaks.push(...band.extraPeaks);
     }
 
     for (const peak of peaks) {

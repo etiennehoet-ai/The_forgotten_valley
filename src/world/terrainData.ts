@@ -110,9 +110,10 @@ export function distanceToTrail(x: number, z: number): number {
  * natural slopes around the playable bounds, outer foothills and the temple cliff.
  */
 function baseTerrainHeight(x: number, z: number): number {
-  const pathDistance = distanceToPath(x, z);
+  const centerX = pathCenterX(z);
+  const pathDistance = Math.abs(x - centerX);
+  const side = x - centerX;
   const pathY = pathHeight(z);
-  const side = x - pathCenterX(z);
 
   // Broad undulation of the valley floor.
   const rolling =
@@ -143,18 +144,14 @@ function baseTerrainHeight(x: number, z: number): number {
   let knolls = 0;
   for (const knoll of KNOLLS) {
     const distance = Math.hypot(x - knoll.x, z - knoll.z);
-    if (distance < knoll.radius) {
-      const t = 1 - distance / knoll.radius;
-      knolls += knoll.height * t * t * (3 - 2 * t);
-    }
+    knolls += knoll.height * smoothstep(knoll.radius, 0, distance);
   }
   height += knolls * awayFromPath;
 
   // Natural slopes near the playable limits, with an open pass behind the spawn on the path axis.
   const { halfX, minZ, maxZ } = world.bounds;
   const inside = Math.min(halfX - Math.abs(x), z - minZ, maxZ - z);
-  const pass =
-    Math.exp(-Math.pow((x - pathCenterX(z)) / 13, 2)) * smoothstep(28, 46, z);
+  const pass = Math.exp(-((side / 13) ** 2)) * smoothstep(28, 46, z);
   const ridgeNoise = valueNoise2D(x * 0.06 + 2.2, z * 0.06 - 6.3);
   height += smoothstep(18, -4, inside) * (6 + 5 * ridgeNoise) * (1 - 0.88 * pass);
 

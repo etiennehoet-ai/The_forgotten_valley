@@ -3,12 +3,7 @@ import { CONFIG } from '../config';
 import { valueNoise2D } from '../utils/math';
 import { createRandom, type SeededRandom } from '../utils/random';
 import { refreshInstances } from './meshUtils';
-import {
-  distanceToViewpoint,
-  pathCenterX,
-  terrainHeight,
-  trailPoint,
-} from './terrainData';
+import { distanceToViewpoint, pathCenterX, terrainHeight, trailPoint } from './terrainData';
 
 interface StoneSpec {
   x: number;
@@ -54,26 +49,29 @@ export function createPath(): THREE.Group {
     lift: 0.006,
   };
 
+  const mainRng = createRandom(7319);
   const mainStones = buildStoneMesh(
     'Flagstones',
-    buildMainStones(),
-    createRandom(7319),
+    buildMainStones(mainRng),
+    mainRng,
     geometry,
     material,
     stoneLook,
   );
+  const trailRng = createRandom(8807);
   const trailStones = buildStoneMesh(
     'TrailStones',
-    buildTrailStones(),
-    createRandom(8807),
+    buildTrailStones(trailRng),
+    trailRng,
     geometry,
     material,
     stoneLook,
   );
+  const pebbleRng = createRandom(5501);
   const pebbles = buildStoneMesh(
     'Pebbles',
-    buildPebbles(),
-    createRandom(5501),
+    buildPebbles(pebbleRng),
+    pebbleRng,
     geometry,
     material,
     pebbleLook,
@@ -131,8 +129,7 @@ function buildStoneMesh(
 }
 
 /** Irregular slab paving: one to three stones per row, varied width, occasional gaps. */
-function buildMainStones(): StoneSpec[] {
-  const rng = createRandom(7319);
+function buildMainStones(rng: SeededRandom): StoneSpec[] {
   const { flagstoneSpacing, startZ } = CONFIG.world.path;
   const endZ = CONFIG.world.temple.z + 6.7;
   const stones: StoneSpec[] = [];
@@ -190,8 +187,7 @@ function buildMainStones(): StoneSpec[] {
 }
 
 /** Smaller irregular stepping stones along the secondary trail, with occasional gaps. */
-function buildTrailStones(): StoneSpec[] {
-  const rng = createRandom(8807);
+function buildTrailStones(rng: SeededRandom): StoneSpec[] {
   const { flagstoneSpacing } = CONFIG.world.trail;
   const { radius } = CONFIG.world.viewpoint;
   const steps = 180;
@@ -234,8 +230,7 @@ function buildTrailStones(): StoneSpec[] {
 }
 
 /** Small pebbles scattered along both edges of the path and around the trail. */
-function buildPebbles(): StoneSpec[] {
-  const rng = createRandom(5501);
+function buildPebbles(rng: SeededRandom): StoneSpec[] {
   const { halfWidth, startZ } = CONFIG.world.path;
   const { halfWidth: trailHalfWidth } = CONFIG.world.trail;
   const endZ = CONFIG.world.temple.z + 7.0;

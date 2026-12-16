@@ -11,6 +11,8 @@ import {
   terrainHeight,
 } from './terrainData';
 
+const world = CONFIG.world;
+
 const GRASS_LOW = new THREE.Color(0x4f6f3c);
 const GRASS_MID = new THREE.Color(0x6a884c);
 const GRASS_DRY = new THREE.Color(0x8c9660);
@@ -29,7 +31,7 @@ export function createTerrain(physics: Physics): THREE.Group {
   const group = new THREE.Group();
   group.name = 'Terrain';
 
-  const { size, segments, visualSize, visualSegments } = CONFIG.world.terrain;
+  const { size, segments, visualSize, visualSegments } = world.terrain;
   const heights = buildHeightfieldData();
   physics.addHeightfield(segments, heights, size);
   addBoundaryWalls(physics);
@@ -39,7 +41,7 @@ export function createTerrain(physics: Physics): THREE.Group {
 }
 
 function addBoundaryWalls(physics: Physics): void {
-  const { halfX, minZ, maxZ } = CONFIG.world.bounds;
+  const { halfX, minZ, maxZ } = world.bounds;
   const centerZ = (minZ + maxZ) / 2;
   const halfZ = (maxZ - minZ) / 2;
   const halfHeight = 20;
@@ -71,9 +73,6 @@ function createTerrainMesh(size: number, segments: number): THREE.Mesh {
     }
   }
 
-  const { halfWidth, startZ } = CONFIG.world.path;
-  const { halfWidth: trailHalfWidth } = CONFIG.world.trail;
-  const { plateauRadius } = CONFIG.world.temple;
   const color = new THREE.Color();
 
   for (let ix = 0; ix < line; ix++) {
@@ -83,54 +82,17 @@ function createTerrainMesh(size: number, segments: number): THREE.Mesh {
     for (let iz = 0; iz < line; iz++) {
       const z = (iz / segments - 0.5) * size;
       const index = ix * line + iz;
-      const y = heights[index];
       const izMinus = Math.max(iz - 1, 0);
       const izPlus = Math.min(iz + 1, segments);
 
       // Slope from the height grid, used to blend grass into rock.
-      const slopeX = (heights[ixPlus * line + iz] - heights[ixMinus * line + iz]) /
+      const slopeX =
+        (heights[ixPlus * line + iz] - heights[ixMinus * line + iz]) /
         ((ixPlus - ixMinus) * cell);
-      const slopeZ = (heights[ix * line + izPlus] - heights[ix * line + izMinus]) /
+      const slopeZ =
+        (heights[ix * line + izPlus] - heights[ix * line + izMinus]) /
         ((izPlus - izMinus) * cell);
-      const slope = Math.hypot(slopeX, slopeZ);
-
-      // Layered meadow greens with dry patches and darker forest floor.
-      const patch = valueNoise2D(x * 0.07 + 3.2, z * 0.07 - 1.4);
-      const dryNoise = valueNoise2D(x * 0.2 - 6.1, z * 0.2 + 2.4);
-      color.copy(GRASS_LOW).lerp(GRASS_MID, patch).lerp(GRASS_DRY, smoothstep(0.55, 0.85, dryNoise) * 0.5);
-      const forest =
-        smoothstep(0.5, 0.8, valueNoise2D(x * 0.045 + 11.3, z * 0.045 + 4.7)) *
-        (1 - smoothstep(4, 9, y));
-      color.lerp(FOREST, forest * 0.45);
-
-      // Exposed rock on steep slopes and high ridges, with gravel at the foot of slopes.
-      const slopeBlend = smoothstep(0.45, 1.05, slope);
-      const highBlend = smoothstep(24, 46, y) * (0.3 + 0.35 * dryNoise);
-      color.lerp(ROCK, Math.max(slopeBlend, highBlend));
-      color.lerp(ROCK_DARK, smoothstep(1.1, 1.9, slope) * 0.6);
-      const scree =
-        smoothstep(0.3, 0.48, slope) *
-        (1 - smoothstep(0.55, 0.82, slope)) *
-        valueNoise2D(x * 0.3 + 1.7, z * 0.3 - 5.2);
-      color.lerp(GRAVEL, scree * 0.5);
-
-      // Dirt only along the real path, with irregular worn edges, not on the cliff behind the temple.
-      const pathMask =
-        smoothstep(TEMPLE_Z - 7.5, TEMPLE_Z - 4.5, z) * (1 - smoothstep(startZ + 2, startZ + 8, z));
-      const pathEdge = halfWidth + (valueNoise2D(x * 0.38 + 4.1, z * 0.38 - 2.3) - 0.5) * 1.2;
-      const dirtBlend =
-        (1 - smoothstep(pathEdge * 0.72, pathEdge + 1.25, distanceToPath(x, z))) * pathMask;
-      color.lerp(DIRT, dirtBlend * 0.85);
-
-      // Worn dirt along the secondary trail to the viewpoint.
-      const trailEdge = trailHalfWidth + (valueNoise2D(x * 0.45 - 3.3, z * 0.45 + 1.6) - 0.5) * 0.8;
-      const trailDirt =
-        (1 - smoothstep(trailEdge * 0.55, trailEdge + 0.8, distanceToTrail(x, z))) * pathMask;
-      color.lerp(DIRT, trailDirt * 0.8);
-
-      const courtyardBlend =
-        1 - smoothstep(plateauRadius - 0.5, plateauRadius + 2.5, distanceToTemple(x, z));
-      color.lerp(COURTYARD, courtyardBlend * 0.5);
+      paintTerrainVertex(color, x, z, heights[index], Math.hypot(slopeX, slopeZ));
 
       colors[index * 3] = color.r;
       colors[index * 3 + 1] = color.g;
@@ -170,4 +132,58 @@ function createTerrainMesh(size: number, segments: number): THREE.Mesh {
   mesh.name = 'TerrainSurface';
   mesh.receiveShadow = true;
   return mesh;
+}
+
+/** Vertex color from height, slope and location: meadow, forest floor, rock, paths and courtyard. */
+function paintTerrainVertex(
+  color: THREE.Color,
+  x: number,
+  z: number,
+  y: number,
+  slope: number,
+): void {
+  const { halfWidth, startZ } = world.path;
+  const { halfWidth: trailHalfWidth } = world.trail;
+  const { plateauRadius } = world.temple;
+
+  // Layered meadow greens with dry patches and darker forest floor.
+  const patch = valueNoise2D(x * 0.07 + 3.2, z * 0.07 - 1.4);
+  const dryNoise = valueNoise2D(x * 0.2 - 6.1, z * 0.2 + 2.4);
+  color
+    .copy(GRASS_LOW)
+    .lerp(GRASS_MID, patch)
+    .lerp(GRASS_DRY, smoothstep(0.55, 0.85, dryNoise) * 0.5);
+  const forest =
+    smoothstep(0.5, 0.8, valueNoise2D(x * 0.045 + 11.3, z * 0.045 + 4.7)) *
+    (1 - smoothstep(4, 9, y));
+  color.lerp(FOREST, forest * 0.45);
+
+  // Exposed rock on steep slopes and high ridges, with gravel at the foot of slopes.
+  const slopeBlend = smoothstep(0.45, 1.05, slope);
+  const highBlend = smoothstep(24, 46, y) * (0.3 + 0.35 * dryNoise);
+  color.lerp(ROCK, Math.max(slopeBlend, highBlend));
+  color.lerp(ROCK_DARK, smoothstep(1.1, 1.9, slope) * 0.6);
+  const scree =
+    smoothstep(0.3, 0.48, slope) *
+    (1 - smoothstep(0.55, 0.82, slope)) *
+    valueNoise2D(x * 0.3 + 1.7, z * 0.3 - 5.2);
+  color.lerp(GRAVEL, scree * 0.5);
+
+  // Dirt only along the real path, with irregular worn edges, not on the cliff behind the temple.
+  const pathMask =
+    smoothstep(TEMPLE_Z - 7.5, TEMPLE_Z - 4.5, z) * (1 - smoothstep(startZ + 2, startZ + 8, z));
+  const pathEdge = halfWidth + (valueNoise2D(x * 0.38 + 4.1, z * 0.38 - 2.3) - 0.5) * 1.2;
+  const dirtBlend =
+    (1 - smoothstep(pathEdge * 0.72, pathEdge + 1.25, distanceToPath(x, z))) * pathMask;
+  color.lerp(DIRT, dirtBlend * 0.85);
+
+  // Worn dirt along the secondary trail to the viewpoint.
+  const trailEdge = trailHalfWidth + (valueNoise2D(x * 0.45 - 3.3, z * 0.45 + 1.6) - 0.5) * 0.8;
+  const trailDirt =
+    (1 - smoothstep(trailEdge * 0.55, trailEdge + 0.8, distanceToTrail(x, z))) * pathMask;
+  color.lerp(DIRT, trailDirt * 0.8);
+
+  const courtyardBlend =
+    1 - smoothstep(plateauRadius - 0.5, plateauRadius + 2.5, distanceToTemple(x, z));
+  color.lerp(COURTYARD, courtyardBlend * 0.5);
 }

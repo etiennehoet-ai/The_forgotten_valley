@@ -104,6 +104,18 @@ function buildSpecs(): RockSpec[] {
     });
   };
 
+  const isRockSite = (
+    x: number,
+    z: number,
+    margin: number,
+    trailGap: number,
+    viewGap: number,
+  ): boolean =>
+    isInsideBounds(x, z, margin) &&
+    distanceToTemple(x, z) >= 18 &&
+    distanceToTrail(x, z) >= trailGap &&
+    distanceToViewpoint(x, z) >= viewGap;
+
   // Boulders and small stones along the path edges.
   for (const rock of NEAR_PATH_ROCKS) {
     const offset = halfWidth + rng.range(2.2, 3.4) + rock.scale * 0.5;
@@ -123,10 +135,7 @@ function buildSpecs(): RockSpec[] {
 
   // Rocky outcrops on the hillside knolls.
   for (const outcrop of OUTCROPS) {
-    if (!isInsideBounds(outcrop.x, outcrop.z, 3)) continue;
-    if (distanceToTemple(outcrop.x, outcrop.z) < 18) continue;
-    if (distanceToTrail(outcrop.x, outcrop.z) < 3) continue;
-    if (distanceToViewpoint(outcrop.x, outcrop.z) < 5) continue;
+    if (!isRockSite(outcrop.x, outcrop.z, 3, 3, 5)) continue;
     if (heightRange(outcrop.x, outcrop.z, 1.6 * outcrop.scale) > 1.8 * outcrop.scale) continue;
 
     add(outcrop.x, outcrop.z, outcrop.scale, true);
@@ -136,9 +145,7 @@ function buildSpecs(): RockSpec[] {
       const distance = rng.range(1.1, 1.9) * outcrop.scale;
       const x = outcrop.x + Math.cos(angle) * distance;
       const z = outcrop.z + Math.sin(angle) * distance;
-      if (!isInsideBounds(x, z, 2)) continue;
-      if (distanceToTrail(x, z) < 2.5) continue;
-      if (distanceToViewpoint(x, z) < 4.5) continue;
+      if (!isRockSite(x, z, 2, 2.5, 4.5)) continue;
       const scale = rng.range(0.45, 0.9) * outcrop.scale;
       if (heightRange(x, z, 1.2 * scale) > 2.0 * scale) continue;
       add(x, z, scale, scale >= 0.85);
@@ -152,10 +159,7 @@ function buildSpecs(): RockSpec[] {
     const z = rng.range(-60, maxZ - 8);
     const side = rng.next() < 0.5 ? -1 : 1;
     const x = pathCenterX(z) + side * rng.range(12, 25);
-    if (!isInsideBounds(x, z, 3)) continue;
-    if (distanceToTemple(x, z) < 18) continue;
-    if (distanceToTrail(x, z) < 2.5) continue;
-    if (distanceToViewpoint(x, z) < 4.5) continue;
+    if (!isRockSite(x, z, 3, 2.5, 4.5)) continue;
     const scale = rng.range(1.0, 2.1);
     if (heightRange(x, z, 1.3 * scale) > 2.0 * scale) continue;
     add(x, z, scale, true);
@@ -204,7 +208,8 @@ export function createRocks(physics: Physics): THREE.Group {
     roughness: 0.95,
     flatShading: true,
   });
-  const pebbles = new THREE.InstancedMesh(pebbleGeometry, pebbleMaterial, specs.length * 4);
+  const maxPebbles = specs.length * 4;
+  const pebbles = new THREE.InstancedMesh(pebbleGeometry, pebbleMaterial, maxPebbles);
   pebbles.name = 'RockPebbles';
   pebbles.receiveShadow = true;
 
@@ -213,12 +218,16 @@ export function createRocks(physics: Physics): THREE.Group {
   const color = new THREE.Color();
   let pebbleIndex = 0;
   const addPebble = (x: number, z: number, size: number): void => {
-    if (pebbleIndex >= specs.length * 4 || !isInsideBounds(x, z, 1)) return;
+    if (pebbleIndex >= maxPebbles || !isInsideBounds(x, z, 1)) return;
     const scaleX = size * pebbleRng.range(0.8, 1.25);
     const scaleY = size * pebbleRng.range(0.55, 0.85);
     const scaleZ = size * pebbleRng.range(0.8, 1.25);
     dummy.position.set(x, terrainHeight(x, z) + scaleY * 0.3, z);
-    dummy.rotation.set(pebbleRng.range(-0.2, 0.2), pebbleRng.range(0, Math.PI * 2), pebbleRng.range(-0.2, 0.2));
+    dummy.rotation.set(
+      pebbleRng.range(-0.2, 0.2),
+      pebbleRng.range(0, Math.PI * 2),
+      pebbleRng.range(-0.2, 0.2),
+    );
     dummy.scale.set(scaleX, scaleY, scaleZ);
     dummy.updateMatrix();
     pebbles.setMatrixAt(pebbleIndex, dummy.matrix);
