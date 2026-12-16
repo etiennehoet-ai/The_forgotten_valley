@@ -109,8 +109,8 @@ export const CONFIG = {
       flowers: 420,
     },
     backgroundForest: {
-      count: 160,
-      broadleaf: 70,
+      count: 300,
+      broadleaf: 140,
     },
     mountains: {
       foothillCount: 16,
