@@ -31,7 +31,9 @@ const ANCIENT_TREE_FILE = 'assets/models/ancient_tree.glb';
 const BASIC_TREE_COLLIDER = { colliderRadius: 0.55, colliderHalfHeight: 1.5 };
 const SPARSE_TREE_COLLIDER = { colliderRadius: 0.5, colliderHalfHeight: 1.5 };
 const SLENDER_CONIFER_COLLIDER = { colliderRadius: 0.42, colliderHalfHeight: 1.8 };
-const ANCIENT_TREE_COLLIDER = { colliderRadius: 0.72, colliderHalfHeight: 1.8 };
+// Trunk radius 0.80 m at ground level, flared foot up to ~1.34 m: radius 1.05 m plus the
+// player capsule (0.32 m) keeps the whole flared foot out of reach.
+const ANCIENT_TREE_COLLIDER = { colliderRadius: 1.05, colliderHalfHeight: 1.8 };
 
 /** Loads the mesh parts of a GLB tree (double-sided mask and alpha cutoff come from the file). */
 async function loadTreeParts(loader: GLTFLoader, file: string): Promise<TreeModelPart[] | null> {

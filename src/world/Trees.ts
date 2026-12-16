@@ -63,10 +63,11 @@ export const TREE_SPOTS: readonly TreeSpot[] = [
   { x: -26, z: 32, variant: 4, scale: 1.05, model: 'slender' },
   { x: 30, z: 34, variant: 3, scale: 1.1 },
   // Mid-valley path edges and clearings (six spots use the Blender sparse tree;
-  // the spot west of the path uses the ancient tree, a single landmark tree).
+  // the spot east of the path near z = -21 uses the ancient tree, a single landmark
+  // tree placed on the flattest ground near the path so its roots and moss sit on the terrain).
   { x: -8, z: 8, variant: 0, scale: 1.0, model: 'sparse' },
   { x: 8, z: 2, variant: 4, scale: 1.05 },
-  { x: -18, z: 4, variant: 2, scale: 1.0, model: 'ancient' },
+  { x: 4, z: -21, variant: 2, scale: 1.0, model: 'ancient' },
   { x: 12, z: -14, variant: 1, scale: 1.0, model: 'sparse' },
   { x: 24, z: -12, variant: 3, scale: 1.1, model: 'slender' },
   { x: 26, z: 14, variant: 1, scale: 1.05, model: 'sparse' },

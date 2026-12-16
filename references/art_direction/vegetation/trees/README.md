@@ -63,10 +63,14 @@ référence (si elle existe) et les rendus générés du modèle.
   - `04_azimuts.png` : modèle final, 4 azimuts.
   - `05_gros_plans.png` : couronne, tronc tordu et nœuds, racines et mousse,
     branche nue basse.
-  - `06_avant_apres.png` : arbre rond procédural du jeu (avant) contre
-    `ancient_tree` (après), face au soleil et de profil.
+  - `06_avant_apres.png` : arbre rond procédural du jeu, variante 2 qui occupait
+    l'emplacement d'origine (avant) contre `ancient_tree` (après), face au soleil
+    et de profil.
   - `07_echelle.png` : `basic_tree`, arbre rond procédural et `ancient_tree` à
     caméra égale.
+  - `08_placement.png` : `ancient_tree` posé sur le terrain du jeu à (4, -21) :
+    vue depuis le chemin en approche du temple, et gros plan du pied (racines et
+    mousse au sol).
   - Modèle : 6 602 triangles (écorce 3 990, cœurs 860, cartes 1 752), GLB
     2,07 Mo, hauteur ≈ 10,6 m, envergure ≈ 9,5 m ; tronc torsadé en zigzag
     (virages amples et rapprochés dans les 4 premiers mètres, 0,80 m de rayon
@@ -74,8 +78,10 @@ référence (si elle existe) et les rendus générés du modèle.
     7 racines-charpentières en S, 7 nœuds, 8 branches maîtresses, 4 branches
     nues basses et 3 branches mortes hautes, mousse et petites plantes au pied,
     écorce dédiée grise/claire (veines torsadées, crevasses profondes, normal
-    map dédiée), 1 emplacement en jeu ((-18, 4), arbre-repère unique près du
-    chemin).
+    map dédiée), 1 emplacement en jeu ((4, -21), arbre-repère unique à l'est du
+    chemin sur le terrain le plus plat trouvé près du chemin : écart ≤ 0,2 m sur
+    2,5 m, pour que racines et mousse restent au sol), collisionneur élargi à
+    1,05 m de rayon pour couvrir le pied évasé (jusqu'à ≈ 1,34 m au sol).
 
 Les fichiers `.blend`, textures et `.glb` ne sont pas ici : ils vivent dans
 `art/blender/` et `public/assets/models/`.
