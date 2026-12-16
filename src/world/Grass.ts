@@ -113,16 +113,6 @@ export function createGrass(): THREE.Group {
   const { radius: viewpointRadius } = CONFIG.world.viewpoint;
   const { halfX, minZ, maxZ } = CONFIG.world.bounds;
 
-  /** Ground height when the spot is clear of the trail, terrace, temple and steep slopes; null otherwise. */
-  const clearGroundHeight = (x: number, z: number, trailGap: number): number | null => {
-    if (distanceToTrail(x, z) < trailHalfWidth + trailGap) return null;
-    if (distanceToViewpoint(x, z) < viewpointRadius + 0.6) return null;
-    // Keep the temple platform and stairs clear.
-    if (Math.abs(x - TEMPLE_X) < 9.5 && Math.abs(z - TEMPLE_Z) < 7.5) return null;
-    const y = terrainHeight(x, z);
-    return y <= 11.5 ? y : null;
-  };
-
   /** Picks a free spot on the valley floor, or null when the spot is on the path, trail, terrace or temple. */
   const sampleSpot = (rng: SeededRandom, pathGap: number, trailGap: number): MeadowSpot | null => {
     // Keep grass away from the steep outer slopes.
@@ -130,8 +120,12 @@ export function createGrass(): THREE.Group {
     const z = rng.range(minZ + 4, maxZ - 4);
     const pathDistance = distanceToPath(x, z);
     if (pathDistance < halfWidth + pathGap) return null;
-    const y = clearGroundHeight(x, z, trailGap);
-    if (y === null) return null;
+    if (distanceToTrail(x, z) < trailHalfWidth + trailGap) return null;
+    if (distanceToViewpoint(x, z) < viewpointRadius + 0.6) return null;
+    // Keep the temple platform and stairs clear.
+    if (Math.abs(x - TEMPLE_X) < 9.5 && Math.abs(z - TEMPLE_Z) < 7.5) return null;
+    const y = terrainHeight(x, z);
+    if (y > 11.5) return null;
     return { x, y, z, pathDistance };
   };
 
@@ -191,26 +185,17 @@ export function createGrass(): THREE.Group {
     placed++;
   }
 
-  // Extra tufts on both sides of the path near the gate and the spawn.
+  // Extra tufts on both sides of the path near the gate and the spawn. A separate
+  // generator keeps the main layout unchanged. The band is open ground: the trail
+  // starts at z = 14, the temple is far south and bamboo stays 5.2 m clear of the path.
   const entranceRng = createRandom(6422);
-  let entrancePlaced = 0;
-  let entranceAttempts = 0;
-  while (entrancePlaced < entranceTufts && entranceAttempts < entranceTufts * 30) {
-    entranceAttempts++;
+  for (let i = 0; i < entranceTufts; i++) {
     const z = entranceRng.range(CONFIG.world.gate.z - 1, CONFIG.world.path.startZ);
     const side = entranceRng.next() < 0.5 ? -1 : 1;
     const offset = halfWidth + entranceRng.range(ENTRANCE_EDGE_MIN, ENTRANCE_EDGE_MAX);
     const x = pathCenterX(z) + side * offset;
-    const pathDistance = distanceToPath(x, z);
-    if (pathDistance < halfWidth + ENTRANCE_EDGE_MIN) continue;
-    if (pathDistance > halfWidth + ENTRANCE_EDGE_MAX + 0.4) continue;
-    const y = clearGroundHeight(x, z, 0.5);
-    if (y === null) continue;
-    if (entranceRng.next() < bambooCoreFactor(x, z) * 0.75) continue;
-
-    writeTuft(placed, x, y, z, meadowPatchNoise(x, z), entranceRng);
+    writeTuft(placed, x, terrainHeight(x, z), z, meadowPatchNoise(x, z), entranceRng);
     placed++;
-    entrancePlaced++;
   }
 
   tuftMesh.count = placed;

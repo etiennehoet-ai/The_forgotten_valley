@@ -85,10 +85,12 @@ function createLeafSprigGeometry(): THREE.BufferGeometry {
   const rng = createRandom(3301);
   const blades: THREE.BufferGeometry[] = [];
   const bladeCount = 5;
+  const bladeLength = 0.55;
+  const bladeWidth = 0.11;
 
   for (let i = 0; i < bladeCount; i++) {
-    const blade = new THREE.PlaneGeometry(0.55, 0.11, 1, 1);
-    blade.translate(0.275, 0, 0);
+    const blade = new THREE.PlaneGeometry(bladeLength, bladeWidth, 1, 1);
+    blade.translate(bladeLength / 2, 0, 0);
     blade.rotateZ(-rng.range(0.25, 0.55));
     blade.rotateY((i / bladeCount) * Math.PI * 2 + rng.range(-0.25, 0.25));
     blades.push(blade);
