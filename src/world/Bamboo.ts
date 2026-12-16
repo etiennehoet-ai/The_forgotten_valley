@@ -2,7 +2,14 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { createRandom } from '../utils/random';
 import { mergeParts, refreshInstances } from './meshUtils';
-import { distanceToTemple, isInsideBounds, pathCenterX, terrainHeight } from './terrainData';
+import {
+  distanceToTemple,
+  distanceToTrail,
+  distanceToViewpoint,
+  isInsideBounds,
+  pathCenterX,
+  terrainHeight,
+} from './terrainData';
 
 interface Grove {
   zMin: number;
@@ -67,6 +74,8 @@ export function createBamboo(): THREE.Group {
     const x = pathCenterX(z) + grove.side * rng.range(grove.near, grove.far);
     if (!isInsideBounds(x, z, 3)) continue;
     if (distanceToTemple(x, z) < 18) continue;
+    if (distanceToTrail(x, z) < 2.2) continue;
+    if (distanceToViewpoint(x, z) < 4.5) continue;
     const groundY = terrainHeight(x, z);
     if (groundY > 11.5) continue;
 

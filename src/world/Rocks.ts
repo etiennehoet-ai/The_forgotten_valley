@@ -5,6 +5,8 @@ import { valueNoise2D } from '../utils/math';
 import { createRandom } from '../utils/random';
 import {
   distanceToTemple,
+  distanceToTrail,
+  distanceToViewpoint,
   isInsideBounds,
   pathCenterX,
   TEMPLE_X,
@@ -118,6 +120,8 @@ function buildSpecs(): RockSpec[] {
     const x = pathCenterX(z) + side * rng.range(12, 25);
     if (!isInsideBounds(x, z, 3)) continue;
     if (distanceToTemple(x, z) < 18) continue;
+    if (distanceToTrail(x, z) < 2.5) continue;
+    if (distanceToViewpoint(x, z) < 4.5) continue;
     const scale = rng.range(1.0, 2.1);
     if (heightRange(x, z, 1.3 * scale) > 2.0 * scale) continue;
     add(x, z, scale, true);

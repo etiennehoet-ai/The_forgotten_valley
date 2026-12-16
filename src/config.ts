@@ -58,6 +58,25 @@ export const CONFIG = {
       plateauRadius: 15,
       plateauBlend: 9,
     },
+    gate: {
+      z: 19,
+      pillarOffset: 2.7,
+    },
+    trail: {
+      junctionZ: 14,
+      controlX: -12,
+      controlZ: 16,
+      viewpointX: -29,
+      viewpointZ: 11,
+      halfWidth: 0.9,
+      flagstoneSpacing: 0.8,
+    },
+    viewpoint: {
+      radius: 2.4,
+      flattenRadius: 2.5,
+      flattenBlend: 3.2,
+      parapetHeight: 0.55,
+    },
     bounds: {
       halfX: 50,
       minZ: -68,

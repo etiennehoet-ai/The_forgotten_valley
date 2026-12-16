@@ -37,8 +37,19 @@ export class Physics {
     this.world.createCollider(desc);
   }
 
-  addCuboid(x: number, y: number, z: number, hx: number, hy: number, hz: number): void {
+  addCuboid(
+    x: number,
+    y: number,
+    z: number,
+    hx: number,
+    hy: number,
+    hz: number,
+    yaw = 0,
+  ): void {
     const desc = RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z);
+    if (yaw !== 0) {
+      desc.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+    }
     this.world.createCollider(desc);
   }
 

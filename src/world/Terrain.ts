@@ -6,6 +6,7 @@ import {
   buildHeightfieldData,
   distanceToPath,
   distanceToTemple,
+  distanceToTrail,
   TEMPLE_Z,
   terrainHeight,
 } from './terrainData';
@@ -52,6 +53,7 @@ function createTerrainMesh(size: number, segments: number, heights: Float32Array
   const indices = new Uint32Array(segments * segments * 6);
 
   const { halfWidth, startZ } = CONFIG.world.path;
+  const { halfWidth: trailHalfWidth } = CONFIG.world.trail;
   const { plateauRadius } = CONFIG.world.temple;
   const color = new THREE.Color();
 
@@ -87,6 +89,12 @@ function createTerrainMesh(size: number, segments: number, heights: Float32Array
       const dirtBlend =
         (1 - smoothstep(halfWidth * 0.9, halfWidth + 1.3, distanceToPath(x, z))) * pathMask;
       color.lerp(DIRT, dirtBlend * 0.85);
+
+      // Worn dirt along the secondary trail to the viewpoint.
+      const trailDirt =
+        (1 - smoothstep(trailHalfWidth * 0.4, trailHalfWidth + 0.9, distanceToTrail(x, z))) *
+        pathMask;
+      color.lerp(DIRT, trailDirt * 0.8);
 
       const courtyardBlend =
         1 - smoothstep(plateauRadius - 0.5, plateauRadius + 2.5, distanceToTemple(x, z));

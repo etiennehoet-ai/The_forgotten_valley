@@ -1,7 +1,12 @@
 import { CONFIG } from '../config';
-import { lerp, smoothstep, valueNoise2D } from '../utils/math';
+import { clamp, lerp, smoothstep, valueNoise2D } from '../utils/math';
 
 const world = CONFIG.world;
+
+export interface TrailPoint {
+  x: number;
+  z: number;
+}
 
 /**
  * Horizontal center of the main path for a given z.
@@ -22,6 +27,8 @@ function pathHeight(z: number): number {
 
 export const TEMPLE_Z = world.temple.z;
 export const TEMPLE_X = pathCenterX(TEMPLE_Z);
+export const VIEWPOINT_X = world.trail.viewpointX;
+export const VIEWPOINT_Z = world.trail.viewpointZ;
 
 /** Horizontal distance from the path center line. */
 export function distanceToPath(x: number, z: number): number {
@@ -33,6 +40,11 @@ export function distanceToTemple(x: number, z: number): number {
   return Math.hypot(x - TEMPLE_X, z - TEMPLE_Z);
 }
 
+/** Horizontal distance from the viewpoint center. */
+export function distanceToViewpoint(x: number, z: number): number {
+  return Math.hypot(x - VIEWPOINT_X, z - VIEWPOINT_Z);
+}
+
 /** True when the point is inside the playable bounds, shrunk by margin on every side. */
 export function isInsideBounds(x: number, z: number, margin: number): boolean {
   const { halfX, minZ, maxZ } = world.bounds;
@@ -40,10 +52,45 @@ export function isInsideBounds(x: number, z: number, margin: number): boolean {
 }
 
 /**
- * Terrain height at any world position. Shared by the visual mesh, the physics
- * heightfield, the object placement and the spawn point so everything stays aligned.
+ * Secondary trail curve: quadratic Bezier from the main path to the viewpoint.
+ * u = 0 at the junction, u = 1 at the viewpoint center.
  */
-export function terrainHeight(x: number, z: number): number {
+export function trailPoint(u: number): TrailPoint {
+  const t = clamp(u, 0, 1);
+  const inv = 1 - t;
+  const startX = pathCenterX(world.trail.junctionZ);
+  const startZ = world.trail.junctionZ;
+  return {
+    x: inv * inv * startX + 2 * inv * t * world.trail.controlX + t * t * VIEWPOINT_X,
+    z: inv * inv * startZ + 2 * inv * t * world.trail.controlZ + t * t * VIEWPOINT_Z,
+  };
+}
+
+const TRAIL_SEGMENTS = 32;
+const TRAIL_POLYLINE: readonly TrailPoint[] = Array.from(
+  { length: TRAIL_SEGMENTS + 1 },
+  (_, index) => trailPoint(index / TRAIL_SEGMENTS),
+);
+
+/** Horizontal distance from the secondary trail center line. */
+export function distanceToTrail(x: number, z: number): number {
+  let best = Infinity;
+  for (let i = 0; i < TRAIL_POLYLINE.length - 1; i++) {
+    const a = TRAIL_POLYLINE[i];
+    const b = TRAIL_POLYLINE[i + 1];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const lengthSq = dx * dx + dz * dz;
+    const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / lengthSq, 0, 1);
+    best = Math.min(best, Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t)));
+  }
+  return best;
+}
+
+/**
+ * Terrain height before the flat viewpoint terrace is blended in.
+ */
+function baseTerrainHeight(x: number, z: number): number {
   const pathDistance = distanceToPath(x, z);
   const pathY = pathHeight(z);
 
@@ -85,6 +132,28 @@ export function terrainHeight(x: number, z: number): number {
   height = lerp(height, temple.floorY, plateau);
 
   return height;
+}
+
+/** Natural ground height at the viewpoint, used as the flat terrace level. */
+export const VIEWPOINT_Y = baseTerrainHeight(VIEWPOINT_X, VIEWPOINT_Z);
+
+/**
+ * Terrain height at any world position. Shared by the visual mesh, the physics
+ * heightfield, the object placement and the spawn point so everything stays aligned.
+ */
+export function terrainHeight(x: number, z: number): number {
+  const height = baseTerrainHeight(x, z);
+
+  // Flat terrace for the viewpoint, blended into the hillside.
+  const viewpoint = world.viewpoint;
+  const terrace =
+    1 -
+    smoothstep(
+      viewpoint.flattenRadius,
+      viewpoint.flattenRadius + viewpoint.flattenBlend,
+      distanceToViewpoint(x, z),
+    );
+  return lerp(height, VIEWPOINT_Y, terrace);
 }
 
 export function getSpawnPoint(): { x: number; y: number; z: number } {

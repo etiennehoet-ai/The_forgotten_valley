@@ -2,7 +2,14 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { createRandom } from '../utils/random';
 import { mergeParts, refreshInstances } from './meshUtils';
-import { distanceToPath, TEMPLE_X, TEMPLE_Z, terrainHeight } from './terrainData';
+import {
+  distanceToPath,
+  distanceToTrail,
+  distanceToViewpoint,
+  TEMPLE_X,
+  TEMPLE_Z,
+  terrainHeight,
+} from './terrainData';
 
 /** Small tuft made of a few bent triangle blades. */
 function createTuftGeometry(): THREE.BufferGeometry {
@@ -59,6 +66,8 @@ export function createGrass(): THREE.Group {
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
   const { halfWidth } = CONFIG.world.path;
+  const { halfWidth: trailHalfWidth } = CONFIG.world.trail;
+  const { radius: viewpointRadius } = CONFIG.world.viewpoint;
   const { halfX, minZ, maxZ } = CONFIG.world.bounds;
   let placed = 0;
   let attempts = 0;
@@ -69,6 +78,8 @@ export function createGrass(): THREE.Group {
     const x = rng.range(-(halfX - 14), halfX - 14);
     const z = rng.range(minZ + 4, maxZ - 4);
     if (distanceToPath(x, z) < halfWidth + 0.5) continue;
+    if (distanceToTrail(x, z) < trailHalfWidth + 0.5) continue;
+    if (distanceToViewpoint(x, z) < viewpointRadius + 0.6) continue;
     // Keep the temple platform and stairs clear.
     if (Math.abs(x - TEMPLE_X) < 9.5 && Math.abs(z - TEMPLE_Z) < 7.5) continue;
     const y = terrainHeight(x, z);

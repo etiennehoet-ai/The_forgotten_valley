@@ -2,7 +2,15 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { createRandom } from '../utils/random';
 import { refreshInstances } from './meshUtils';
-import { isInsideBounds, pathCenterX, TEMPLE_X, TEMPLE_Z, terrainHeight } from './terrainData';
+import {
+  distanceToTrail,
+  distanceToViewpoint,
+  isInsideBounds,
+  pathCenterX,
+  TEMPLE_X,
+  TEMPLE_Z,
+  terrainHeight,
+} from './terrainData';
 
 /**
  * Low bush clumps along the path edges and around the temple plateau.
@@ -51,6 +59,8 @@ export function createBushes(): THREE.Group {
     }
 
     if (!isInsideBounds(x, z, 2)) continue;
+    if (distanceToTrail(x, z) < 1.6) continue;
+    if (distanceToViewpoint(x, z) < 4.3) continue;
     const y = terrainHeight(x, z);
     if (y > 11) continue;
 
