@@ -3,7 +3,7 @@ import { CONFIG } from '../config';
 import type { Physics } from '../physics/Physics';
 import { clamp } from '../utils/math';
 import { createRandom } from '../utils/random';
-import { mergeParts, refreshInstances } from './meshUtils';
+import { mergeParts, paintGeometryColor, refreshInstances } from './meshUtils';
 import { isInsideBounds, terrainHeight } from './terrainData';
 
 interface TreeVariant {
@@ -333,15 +333,7 @@ function createBackgroundTreeGeometry(): THREE.BufferGeometry {
 
   const trunk = new THREE.CylinderGeometry(0.16, 0.26, 1.8, 5, 1);
   trunk.translate(0, 0.9, 0);
-  const trunkColors = new Float32Array(trunk.attributes.position.count * 3);
-  const brown = new THREE.Color(0x4a3a2a);
-  for (let i = 0; i < trunk.attributes.position.count; i++) {
-    trunkColors[i * 3] = brown.r;
-    trunkColors[i * 3 + 1] = brown.g;
-    trunkColors[i * 3 + 2] = brown.b;
-  }
-  trunk.setAttribute('color', new THREE.BufferAttribute(trunkColors, 3));
-  parts.push(trunk);
+  parts.push(paintGeometryColor(trunk, new THREE.Color(0x4a3a2a)));
 
   const tiers = [
     { y: 2.2, radius: 1.5, height: 2.2 },
@@ -373,15 +365,7 @@ function createBackgroundBroadleafGeometry(): THREE.BufferGeometry {
 
   const trunk = new THREE.CylinderGeometry(0.18, 0.3, 2.2, 5, 1).toNonIndexed();
   trunk.translate(0, 1.1, 0);
-  const trunkColors = new Float32Array(trunk.attributes.position.count * 3);
-  const brown = new THREE.Color(0x54412f);
-  for (let i = 0; i < trunk.attributes.position.count; i++) {
-    trunkColors[i * 3] = brown.r;
-    trunkColors[i * 3 + 1] = brown.g;
-    trunkColors[i * 3 + 2] = brown.b;
-  }
-  trunk.setAttribute('color', new THREE.BufferAttribute(trunkColors, 3));
-  parts.push(trunk);
+  parts.push(paintGeometryColor(trunk, new THREE.Color(0x54412f)));
 
   const rng = createRandom(6631);
   const blobParts: THREE.BufferGeometry[] = [];
@@ -411,13 +395,26 @@ function createBackgroundBroadleafGeometry(): THREE.BufferGeometry {
   return mergeParts(parts, 'Unable to build background broadleaf geometry');
 }
 
+type ClusterKind = 'conifer' | 'broadleaf' | 'mixed';
+
 interface TreeCluster {
   x: number;
   z: number;
   radius: number;
-  /** 0 = conifers, 1 = broadleaf, 2 = mixed. */
-  kind: number;
+  kind: ClusterKind;
 }
+
+interface BackgroundLayer {
+  mesh: THREE.InstancedMesh;
+  kind: Exclude<ClusterKind, 'mixed'>;
+  minHeight: number;
+  maxHeight: number;
+  minScale: number;
+  maxScale: number;
+}
+
+const RING_MIN_RADIUS = 56;
+const RING_MAX_RADIUS = 110;
 
 /**
  * Instanced forest on the outer hills, outside the playable bounds. No colliders.
@@ -428,6 +425,7 @@ function createBackgroundForest(): THREE.Group {
   const group = new THREE.Group();
   group.name = 'BackgroundForestGroup';
   const { count, broadleaf } = CONFIG.world.backgroundForest;
+  const maxExtent = CONFIG.world.terrain.visualSize / 2 - 4;
   const rng = createRandom(7741);
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -450,7 +448,7 @@ function createBackgroundForest(): THREE.Group {
   while (clusters.length < 54 && clusterAttempts < 1400) {
     clusterAttempts++;
     const angle = rng.range(0, Math.PI * 2);
-    const radius = rng.range(56, 110);
+    const radius = rng.range(RING_MIN_RADIUS, RING_MAX_RADIUS);
     const x = Math.cos(angle) * radius;
     const z = -6 + Math.sin(angle) * radius;
     if (isInsideBounds(x, z, 6)) continue;
@@ -462,23 +460,17 @@ function createBackgroundForest(): THREE.Group {
       x,
       z,
       radius: rng.range(4.5, 10.5),
-      kind: kindRoll < 0.45 ? 0 : kindRoll < 0.7 ? 1 : 2,
+      kind: kindRoll < 0.45 ? 'conifer' : kindRoll < 0.7 ? 'broadleaf' : 'mixed',
     });
   }
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
 
-  const fill = (
-    mesh: THREE.InstancedMesh,
-    target: number,
-    kind: number,
-    minHeight: number,
-    maxHeight: number,
-    minScale: number,
-    maxScale: number,
-  ): void => {
-    const pool = clusters.filter((cluster) => cluster.kind === kind || cluster.kind === 2);
+  const fillLayer = (layer: BackgroundLayer): void => {
+    const { mesh, kind, minHeight, maxHeight, minScale, maxScale } = layer;
+    const target = mesh.count;
+    const pool = clusters.filter((cluster) => cluster.kind === kind || cluster.kind === 'mixed');
     let placed = 0;
     let attempts = 0;
     while (placed < target && attempts < target * 30) {
@@ -495,12 +487,12 @@ function createBackgroundForest(): THREE.Group {
       } else {
         // A few lone trees between the groves.
         const angle = rng.range(0, Math.PI * 2);
-        const radius = rng.range(56, 108);
+        const radius = rng.range(RING_MIN_RADIUS, RING_MAX_RADIUS);
         x = Math.cos(angle) * radius;
         z = -6 + Math.sin(angle) * radius;
       }
       if (isInsideBounds(x, z, 4)) continue;
-      if (Math.abs(x) > 116 || Math.abs(z) > 116) continue;
+      if (Math.abs(x) > maxExtent || Math.abs(z) > maxExtent) continue;
       const y = terrainHeight(x, z);
       if (y < minHeight || y > maxHeight) continue;
 
@@ -518,8 +510,8 @@ function createBackgroundForest(): THREE.Group {
     mesh.count = placed;
   };
 
-  fill(conifers, count, 0, 5, 42, 0.9, 1.7);
-  fill(broadleaves, broadleaf, 1, 4, 32, 0.9, 1.6);
+  fillLayer({ mesh: conifers, kind: 'conifer', minHeight: 5, maxHeight: 42, minScale: 0.9, maxScale: 1.7 });
+  fillLayer({ mesh: broadleaves, kind: 'broadleaf', minHeight: 4, maxHeight: 32, minScale: 0.9, maxScale: 1.6 });
   refreshInstances(conifers, broadleaves);
   group.add(conifers, broadleaves);
   return group;

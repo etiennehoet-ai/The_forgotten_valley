@@ -49,7 +49,8 @@ const GROVES: readonly Grove[] = [
 
 /**
  * Strength of the bamboo grove core at a point: 1 in the dense center, 0 outside.
- * Grass and wildflowers thin out inside grove cores.
+ * Groves keep most stalks within about 65% of their radius; the factor fades from
+ * 1 at 35% to 0 at 75% of the radius. Grass and wildflowers thin out in the core.
  */
 export function bambooCoreFactor(x: number, z: number): number {
   let core = 0;
@@ -107,8 +108,7 @@ export function createBamboo(physics: Physics): THREE.Group {
 
   const rng = createRandom(5271);
   const { stalks: stalkCount } = CONFIG.world.bamboo;
-  const gateZ = CONFIG.world.gate.z;
-  const gateX = pathCenterX(gateZ);
+  const gateX = pathCenterX(CONFIG.world.gate.z);
   const junction = trailPoint(0);
   const spawnZ = CONFIG.world.path.spawnZ;
   const totalWeight = GROVES.reduce((sum, grove) => sum + grove.weight, 0);
@@ -129,7 +129,7 @@ export function createBamboo(physics: Physics): THREE.Group {
     if (distanceToTrail(x, z) < 2.4) return false;
     if (distanceToViewpoint(x, z) < 5.5) return false;
     if (isInViewpointSightline(x, z, 0.62, 42)) return false;
-    if (Math.hypot(x - gateX, z - gateZ) < 6.5) return false;
+    if (Math.hypot(x - gateX, z - CONFIG.world.gate.z) < 6.5) return false;
     if (Math.hypot(x - junction.x, z - junction.z) < 5) return false;
     if (Math.hypot(x, z - spawnZ) < 7) return false;
     return terrainHeight(x, z) <= 11.5;
@@ -197,10 +197,9 @@ export function createBamboo(physics: Physics): THREE.Group {
       leafScale = rng.range(0.7, 1.0);
     }
 
-    const baseY = terrainHeight(x, z) - 0.05;
     stalks.push({
       x,
-      y: baseY,
+      y: terrainHeight(x, z) - 0.05,
       z,
       height,
       radius,
@@ -213,9 +212,17 @@ export function createBamboo(physics: Physics): THREE.Group {
       leafCount,
       leafScale,
     });
-    if (radius >= THICK_STALK_RADIUS) {
-      physics.addCylinder(x, baseY + height / 2, z, radius * 0.85, height / 2);
-    }
+  }
+
+  for (const stalk of stalks) {
+    if (stalk.radius < THICK_STALK_RADIUS) continue;
+    physics.addCylinder(
+      stalk.x,
+      stalk.y + stalk.height / 2,
+      stalk.z,
+      stalk.radius * 0.85,
+      stalk.height / 2,
+    );
   }
 
   const stalkGeometry = new THREE.CylinderGeometry(0.85, 1, 1, 6, 1);
