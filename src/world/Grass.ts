@@ -8,6 +8,7 @@ import {
   distanceToPath,
   distanceToTrail,
   distanceToViewpoint,
+  pathCenterX,
   TEMPLE_X,
   TEMPLE_Z,
   terrainHeight,
@@ -93,6 +94,10 @@ interface MeadowSpot {
   pathDistance: number;
 }
 
+/** Extra tufts sit this far from the path edge, on both sides, near the gate and the spawn. */
+const ENTRANCE_EDGE_MIN = 2;
+const ENTRANCE_EDGE_MAX = 3;
+
 /**
  * Grass tufts in patches: dense meadows, thin areas, a fuller fringe along the path,
  * thinner growth inside bamboo grove cores and on the darker forest floor. Wildflowers
@@ -102,11 +107,21 @@ export function createGrass(): THREE.Group {
   const group = new THREE.Group();
   group.name = 'Grass';
 
-  const { tufts, flowers } = CONFIG.world.grass;
+  const { tufts, entranceTufts, flowers } = CONFIG.world.grass;
   const { halfWidth } = CONFIG.world.path;
   const { halfWidth: trailHalfWidth } = CONFIG.world.trail;
   const { radius: viewpointRadius } = CONFIG.world.viewpoint;
   const { halfX, minZ, maxZ } = CONFIG.world.bounds;
+
+  /** Ground height when the spot is clear of the trail, terrace, temple and steep slopes; null otherwise. */
+  const clearGroundHeight = (x: number, z: number, trailGap: number): number | null => {
+    if (distanceToTrail(x, z) < trailHalfWidth + trailGap) return null;
+    if (distanceToViewpoint(x, z) < viewpointRadius + 0.6) return null;
+    // Keep the temple platform and stairs clear.
+    if (Math.abs(x - TEMPLE_X) < 9.5 && Math.abs(z - TEMPLE_Z) < 7.5) return null;
+    const y = terrainHeight(x, z);
+    return y <= 11.5 ? y : null;
+  };
 
   /** Picks a free spot on the valley floor, or null when the spot is on the path, trail, terrace or temple. */
   const sampleSpot = (rng: SeededRandom, pathGap: number, trailGap: number): MeadowSpot | null => {
@@ -115,12 +130,8 @@ export function createGrass(): THREE.Group {
     const z = rng.range(minZ + 4, maxZ - 4);
     const pathDistance = distanceToPath(x, z);
     if (pathDistance < halfWidth + pathGap) return null;
-    if (distanceToTrail(x, z) < trailHalfWidth + trailGap) return null;
-    if (distanceToViewpoint(x, z) < viewpointRadius + 0.6) return null;
-    // Keep the temple platform and stairs clear.
-    if (Math.abs(x - TEMPLE_X) < 9.5 && Math.abs(z - TEMPLE_Z) < 7.5) return null;
-    const y = terrainHeight(x, z);
-    if (y > 11.5) return null;
+    const y = clearGroundHeight(x, z, trailGap);
+    if (y === null) return null;
     return { x, y, z, pathDistance };
   };
 
@@ -134,8 +145,29 @@ export function createGrass(): THREE.Group {
     roughness: 0.95,
     side: THREE.DoubleSide,
   });
-  const tuftMesh = new THREE.InstancedMesh(createTuftGeometry(), tuftMaterial, tufts);
+  const tuftMesh = new THREE.InstancedMesh(createTuftGeometry(), tuftMaterial, tufts + entranceTufts);
   tuftMesh.name = 'GrassTufts';
+
+  /** Writes one tuft: random size, yaw and dry or green tint from the meadow patch. */
+  const writeTuft = (index: number, x: number, y: number, z: number, patch: number, rng: SeededRandom): void => {
+    const tall = smoothstep(0.5, 0.8, patch);
+    const scale = rng.range(0.75, 1.25) * (0.85 + 0.55 * tall);
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(0, rng.range(0, Math.PI * 2), 0);
+    dummy.scale.set(scale, scale * rng.range(0.85, 1.25), scale);
+    dummy.updateMatrix();
+    tuftMesh.setMatrixAt(index, dummy.matrix);
+
+    const dry = valueNoise2D(x * 0.2 - 6.1, z * 0.2 + 2.4);
+    if (dry > 0.58) {
+      color.setHSL(rng.range(0.13, 0.2), rng.range(0.32, 0.46), rng.range(0.36, 0.5));
+    } else if (patch < 0.45) {
+      color.setHSL(rng.range(0.22, 0.3), rng.range(0.36, 0.5), rng.range(0.24, 0.34));
+    } else {
+      color.setHSL(rng.range(0.19, 0.28), rng.range(0.36, 0.52), rng.range(0.28, 0.44));
+    }
+    tuftMesh.setColorAt(index, color);
+  };
 
   let placed = 0;
   let attempts = 0;
@@ -155,24 +187,30 @@ export function createGrass(): THREE.Group {
       (1 - groveCore * 0.75);
     if (tuftRng.next() > accept) continue;
 
-    const tall = smoothstep(0.5, 0.8, patch);
-    const scale = tuftRng.range(0.75, 1.25) * (0.85 + 0.55 * tall);
-    dummy.position.set(x, y, z);
-    dummy.rotation.set(0, tuftRng.range(0, Math.PI * 2), 0);
-    dummy.scale.set(scale, scale * tuftRng.range(0.85, 1.25), scale);
-    dummy.updateMatrix();
-    tuftMesh.setMatrixAt(placed, dummy.matrix);
-
-    const dry = valueNoise2D(x * 0.2 - 6.1, z * 0.2 + 2.4);
-    if (dry > 0.58) {
-      color.setHSL(tuftRng.range(0.13, 0.2), tuftRng.range(0.32, 0.46), tuftRng.range(0.36, 0.5));
-    } else if (patch < 0.45) {
-      color.setHSL(tuftRng.range(0.22, 0.3), tuftRng.range(0.36, 0.5), tuftRng.range(0.24, 0.34));
-    } else {
-      color.setHSL(tuftRng.range(0.19, 0.28), tuftRng.range(0.36, 0.52), tuftRng.range(0.28, 0.44));
-    }
-    tuftMesh.setColorAt(placed, color);
+    writeTuft(placed, x, y, z, patch, tuftRng);
     placed++;
+  }
+
+  // Extra tufts on both sides of the path near the gate and the spawn.
+  const entranceRng = createRandom(6422);
+  let entrancePlaced = 0;
+  let entranceAttempts = 0;
+  while (entrancePlaced < entranceTufts && entranceAttempts < entranceTufts * 30) {
+    entranceAttempts++;
+    const z = entranceRng.range(CONFIG.world.gate.z - 1, CONFIG.world.path.startZ);
+    const side = entranceRng.next() < 0.5 ? -1 : 1;
+    const offset = halfWidth + entranceRng.range(ENTRANCE_EDGE_MIN, ENTRANCE_EDGE_MAX);
+    const x = pathCenterX(z) + side * offset;
+    const pathDistance = distanceToPath(x, z);
+    if (pathDistance < halfWidth + ENTRANCE_EDGE_MIN) continue;
+    if (pathDistance > halfWidth + ENTRANCE_EDGE_MAX + 0.4) continue;
+    const y = clearGroundHeight(x, z, 0.5);
+    if (y === null) continue;
+    if (entranceRng.next() < bambooCoreFactor(x, z) * 0.75) continue;
+
+    writeTuft(placed, x, y, z, meadowPatchNoise(x, z), entranceRng);
+    placed++;
+    entrancePlaced++;
   }
 
   tuftMesh.count = placed;
