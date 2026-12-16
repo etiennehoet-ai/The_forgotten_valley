@@ -207,6 +207,154 @@ def make_core_texture(core_palette, dark, light, seed, size=CORE_TEXTURE_SIZE):
     return np.clip(buf[..., :3] * 255.0 + 0.5, 0.0, 255.0).astype(np.uint8)
 
 
+def draw_needle(buf, x0, y0, angle, length, width, color):
+    """Peint une aiguille fine et effilée vers la pointe dans le tampon RGBA."""
+    height, width_px = buf.shape[:2]
+    ca, sa = math.cos(angle), math.sin(angle)
+    extent = int(length + 2)
+    x_min = max(0, int(x0 - extent))
+    x_max = min(width_px, int(x0 + extent) + 1)
+    y_min = max(0, int(y0 - extent))
+    y_max = min(height, int(y0 + extent) + 1)
+    if x_max <= x_min or y_max <= y_min:
+        return
+    ys, xs = np.mgrid[y_min:y_max, x_min:x_max].astype(np.float32)
+    dx = xs + 0.5 - x0
+    dy = ys + 0.5 - y0
+    u = (dx * ca + dy * sa) / length
+    along = np.clip(u, 0.0, 1.0)
+    d = np.abs(-dx * sa + dy * ca)
+    half = width * 0.5 * (1.0 - 0.55 * along)
+    cover = np.clip(half + 0.55 - d, 0.0, 1.0)
+    ends = np.clip(u * length / 1.2, 0.0, 1.0) * np.clip((1.0 - u) * length / 1.2, 0.0, 1.0)
+    alpha = np.clip(cover * ends, 0.0, 1.0)
+    shade = 0.86 + 0.26 * along
+    base = np.array(color, dtype=np.float32) / 255.0
+    rgb = np.clip(base[None, None, :] * shade[..., None], 0.0, 1.0)
+    region = buf[y_min:y_max, x_min:x_max]
+    a3 = alpha[..., None]
+    region[..., :3] = rgb * a3 + region[..., :3] * (1.0 - a3)
+    region[..., 3:4] = a3 + region[..., 3:4] * (1.0 - a3)
+
+
+def draw_needle_spray(buf, ox, oy, size, rng, palette, twig_color, pad):
+    """Peint une aiguillée de pin : rameau grêle et faisceaux d'aiguilles rayonnants."""
+    margin = pad + 2
+    base_x = ox + size * 0.5 + rng.uniform(-0.04, 0.04) * size
+    base_y = oy + size * 0.06
+    tip_x = ox + size * 0.5 + rng.uniform(-0.05, 0.05) * size
+    tip_y = oy + size * 0.80
+    ctrl_x = ox + size * 0.5 + rng.uniform(-0.10, 0.10) * size
+    ctrl_y = oy + size * 0.42
+
+    def bezier(t):
+        s = 1.0 - t
+        return (
+            s * s * base_x + 2 * s * t * ctrl_x + t * t * tip_x,
+            s * s * base_y + 2 * s * t * ctrl_y + t * t * tip_y,
+        )
+
+    # Rameau grêle (trait brun-vert fin).
+    for i in range(12):
+        t = (i + 0.5) / 12.0
+        px, py = bezier(t)
+        qx, qy = bezier(min(t + 0.06, 1.0))
+        angle = math.atan2(qy - py, qx - px)
+        draw_needle(buf, px, py, angle, size * 0.055, 3.2, twig_color)
+
+    needles = []
+
+    def fit(sx, sy, angle, length, width, color):
+        """Ajoute une aiguille, raccourcie si nécessaire pour rester dans la cellule."""
+        dx, dy = math.cos(angle), math.sin(angle)
+        max_len = length
+        if dx > 1e-6:
+            max_len = min(max_len, (ox + size - margin - sx) / dx)
+        elif dx < -1e-6:
+            max_len = min(max_len, (ox + margin - sx) / dx)
+        if dy > 1e-6:
+            max_len = min(max_len, (oy + size - margin - sy) / dy)
+        elif dy < -1e-6:
+            max_len = min(max_len, (oy + margin - sy) / dy)
+        if max_len < size * 0.07:
+            return
+        needles.append((color, sx, sy, angle, max_len, width))
+
+    # Faisceaux d'aiguilles le long du rameau, du tiers inférieur au sommet.
+    nodes = 10
+    for i in range(nodes):
+        t = 0.16 + 0.84 * i / nodes
+        px, py = bezier(t)
+        qx, qy = bezier(min(t + 0.05, 1.0))
+        tangent = math.atan2(qy - py, qx - px)
+        per_node = int(rng.integers(5, 8))
+        for k in range(per_node):
+            side = 1.0 if (k + i) % 2 == 0 else -1.0
+            angle = tangent + side * rng.uniform(0.28, 0.98) + rng.uniform(-0.12, 0.12)
+            color = palette[int(rng.integers(0, len(palette)))]
+            fit(px, py, angle, size * rng.uniform(0.17, 0.24), rng.uniform(2.8, 3.8), color)
+
+    # Touffe terminale : éventail d'aiguilles rayonnant autour de la pointe.
+    tip_tangent = math.atan2(tip_y - ctrl_y, tip_x - ctrl_x)
+    for k in range(11):
+        angle = tip_tangent + (k - 5) * 0.26 + rng.uniform(-0.10, 0.10)
+        color = palette[int(rng.integers(0, len(palette)))]
+        fit(tip_x, tip_y, angle, size * rng.uniform(0.17, 0.23), rng.uniform(2.8, 3.8), color)
+
+    # Aiguilles sombres d'abord, claires par-dessus.
+    needles.sort(key=lambda needle: 0.30 * needle[0][0] + 0.60 * needle[0][1] + 0.10 * needle[0][2])
+    for color, sx, sy, angle, length, width in needles:
+        draw_needle(buf, sx, sy, angle, length, width, color)
+
+
+def make_needle_atlas(palette, seed, background):
+    """Atlas 4x4 : 16 aiguillées de pin sur fond transparent (3 verts par aiguillée)."""
+    rng = np.random.default_rng(seed)
+    buf = np.zeros((ATLAS_SIZE, ATLAS_SIZE, 4), dtype=np.float32)
+    # Fond vert (et non noir) pour éviter les liserés sombres au filtrage des bords transparents.
+    buf[..., 0] = background[0] / 255.0
+    buf[..., 1] = background[1] / 255.0
+    buf[..., 2] = background[2] / 255.0
+    buf[..., 3] = 0.0
+
+    for cell in range(SPRAY_CELLS):
+        col = cell % ATLAS_GRID
+        row = cell // ATLAS_GRID
+        ox = col * CELL
+        oy = row * CELL
+        picks = rng.choice(len(palette), size=3, replace=False)
+        spray_palette = [palette[int(i)] for i in picks]
+        draw_needle_spray(buf, ox, oy, CELL, rng, spray_palette, twig_color=(74, 62, 46), pad=CELL_INSET)
+
+    return np.clip(buf * 255.0 + 0.5, 0, 255).astype(np.uint8)
+
+
+def make_needle_core_texture(needle_palette, dark, light, seed, size=CORE_TEXTURE_SIZE):
+    """Masse dense d'aiguilles pour les cœurs : fond vert nuancé et traits d'aiguilles superposés."""
+    rng = np.random.default_rng(seed)
+    ys, xs = np.mgrid[0:size, 0:size].astype(np.float32)
+    u = xs / size * 2.0 * math.pi
+    v = ys / size * 2.0 * math.pi
+    blend = 0.5 + 0.5 * np.sin(u * 1.0 + 0.4) * np.sin(v * 1.0 + 1.1)
+    dark = np.array(dark, dtype=np.float32)
+    light = np.array(light, dtype=np.float32)
+    color = dark[None, None, :] + (light - dark)[None, None, :] * blend[..., None]
+
+    buf = np.zeros((size, size, 4), dtype=np.float32)
+    buf[..., :3] = color / 255.0
+    buf[..., 3] = 1.0
+    for _ in range(640):
+        cx = rng.uniform(0.0, size)
+        cy = rng.uniform(0.0, size)
+        angle = rng.uniform(0.0, 2.0 * math.pi)
+        length = rng.uniform(26.0, 46.0)
+        width = rng.uniform(3.0, 4.6)
+        stroke_color = needle_palette[int(rng.integers(0, len(needle_palette)))]
+        draw_needle(buf, cx, cy, angle, length, width, stroke_color)
+
+    return np.clip(buf[..., :3] * 255.0 + 0.5, 0.0, 255.0).astype(np.uint8)
+
+
 def make_bark_textures(size=1024, seed=20262):
     """Écorce 1024² répétable : albedo (sRGB) et normal map (tangente, convention OpenGL)."""
     rng = np.random.default_rng(seed)
@@ -472,8 +620,11 @@ def cell_uv(cell, inset=CELL_INSET):
     return (u0, v0, size)
 
 
-def add_core(builder, center, radius, rng, tint, core_scale):
-    """Cœur de masse : icosphère irrégulière opaque, plus petite que la masse, texture dense."""
+def add_core(builder, center, radius, rng, tint, core_scale, flat=0.88):
+    """Cœur de masse : icosphère irrégulière opaque, plus petite que la masse, texture dense.
+
+    flat règle l'écrasement vertical (0,88 par défaut ; plus plat pour les galettes de pin).
+    """
     bm = bmesh.new()
     bmesh.ops.create_icosphere(bm, subdivisions=1, radius=1.0)
     bm.verts.ensure_lookup_table()
@@ -490,7 +641,7 @@ def add_core(builder, center, radius, rng, tint, core_scale):
         position = np.array(center) + np.array([
             d[0] * radius * core_scale,
             d[1] * radius * core_scale,
-            d[2] * radius * core_scale * 0.88,
+            d[2] * radius * core_scale * flat,
         ]) * bump
         index_map[vert.index] = builder.vert(position)
     for face in bm.faces:

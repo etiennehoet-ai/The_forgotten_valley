@@ -25,9 +25,9 @@ export interface TreeSpot {
 }
 
 /** Blender tree models loaded at boot. */
-type ModelKind = 'basic' | 'sparse';
-const MODEL_KINDS: readonly ModelKind[] = ['basic', 'sparse'];
-const MODEL_GROUP_NAMES: Record<ModelKind, string> = { basic: 'Basic', sparse: 'Sparse' };
+type ModelKind = 'basic' | 'sparse' | 'slender';
+const MODEL_KINDS: readonly ModelKind[] = ['basic', 'sparse', 'slender'];
+const MODEL_GROUP_NAMES: Record<ModelKind, string> = { basic: 'Basic', sparse: 'Sparse', slender: 'SlenderConifer' };
 
 /** A model tree placed in the valley, ready to be instanced. */
 interface ModelSpot {
@@ -43,56 +43,58 @@ interface ModelSpot {
  * Spots stay clear of the path, the trail, the viewpoint sight line and the temple plateau.
  */
 export const TREE_SPOTS: readonly TreeSpot[] = [
-  // Entrance meadow and gate framing. Four spots use the Blender basic tree, two the sparse tree.
+  // Entrance meadow and gate framing. Four spots use the Blender basic tree, two the sparse
+  // tree, and two hillside spots behind the meadow use the slender conifer.
   { x: -7, z: 30, variant: 1, scale: 1.05 },
   { x: 7.5, z: 29, variant: 0, scale: 0.95, model: 'basic' },
   { x: -7, z: 21, variant: 3, scale: 1.0, model: 'basic' },
   { x: 6.5, z: 17, variant: 2, scale: 0.95, model: 'basic' },
   { x: -10, z: 34, variant: 3, scale: 1.0 },
-  { x: -14, z: 38, variant: 5, scale: 1.0 },
+  { x: -14, z: 38, variant: 5, scale: 1.0, model: 'slender' },
   { x: 12, z: 38, variant: 0, scale: 1.0, model: 'basic' },
   { x: 24, z: 36, variant: 6, scale: 1.0 },
   { x: -16, z: 28, variant: 2, scale: 0.95, model: 'sparse' },
   { x: 22, z: 22, variant: 5, scale: 1.05, model: 'sparse' },
-  { x: -26, z: 32, variant: 4, scale: 1.05 },
+  { x: -26, z: 32, variant: 4, scale: 1.05, model: 'slender' },
   { x: 30, z: 34, variant: 3, scale: 1.1 },
   // Mid-valley path edges and clearings (five spots use the Blender sparse tree).
   { x: -8, z: 8, variant: 0, scale: 1.0, model: 'sparse' },
   { x: 8, z: 2, variant: 4, scale: 1.05 },
   { x: -18, z: 4, variant: 2, scale: 0.95 },
   { x: 12, z: -14, variant: 1, scale: 1.0, model: 'sparse' },
-  { x: 24, z: -12, variant: 3, scale: 1.1 },
+  { x: 24, z: -12, variant: 3, scale: 1.1, model: 'slender' },
   { x: 26, z: 14, variant: 1, scale: 1.05, model: 'sparse' },
   { x: -24, z: 20, variant: 0, scale: 1.0, model: 'sparse' },
   { x: 20, z: 30, variant: 2, scale: 1.0 },
   { x: -18, z: 9, variant: 1, scale: 1.0 },
   { x: 16, z: 6, variant: 0, scale: 1.0, model: 'sparse' },
-  { x: -32, z: -2, variant: 2, scale: 1.0 },
+  { x: -32, z: -2, variant: 2, scale: 1.0, model: 'slender' },
   { x: 30, z: 8, variant: 5, scale: 1.05 },
-  { x: -28, z: -14, variant: 0, scale: 1.0 },
+  { x: -28, z: -14, variant: 0, scale: 1.0, model: 'slender' },
   { x: 18, z: -24, variant: 1, scale: 1.0 },
   { x: -26, z: -28, variant: 6, scale: 1.0 },
   { x: 34, z: 18, variant: 2, scale: 1.0 },
-  { x: -36, z: 26, variant: 3, scale: 1.0 },
+  { x: -36, z: 26, variant: 3, scale: 1.0, model: 'slender' },
   { x: 38, z: -2, variant: 4, scale: 1.0, model: 'sparse' },
-  { x: -38, z: -12, variant: 1, scale: 1.0 },
+  { x: -38, z: -12, variant: 1, scale: 1.0, model: 'slender' },
   { x: -20, z: 19, variant: 6, scale: 0.95 },
   { x: 24, z: -2, variant: 6, scale: 0.95 },
-  // Viewpoint framing and hillsides.
+  // Viewpoint framing and hillsides. Most hillside spots (upper slopes and outer flanks,
+  // terrain height >= 8 m) use the slender conifer for the mountain backdrop.
   { x: -34, z: 16, variant: 1, scale: 0.95 },
-  { x: -30, z: -8, variant: 3, scale: 1.0 },
-  { x: -28, z: -24, variant: 4, scale: 1.15 },
+  { x: -30, z: -8, variant: 3, scale: 1.0, model: 'slender' },
+  { x: -28, z: -24, variant: 4, scale: 1.15, model: 'slender' },
   { x: 28, z: -22, variant: 0, scale: 1.1 },
-  { x: 32, z: -30, variant: 4, scale: 1.15 },
-  { x: -26, z: -38, variant: 4, scale: 1.05 },
-  { x: 40, z: -36, variant: 2, scale: 1.0 },
-  { x: -26, z: -46, variant: 1, scale: 1.05 },
+  { x: 32, z: -30, variant: 4, scale: 1.15, model: 'slender' },
+  { x: -26, z: -38, variant: 4, scale: 1.05, model: 'slender' },
+  { x: 40, z: -36, variant: 2, scale: 1.0, model: 'slender' },
+  { x: -26, z: -46, variant: 1, scale: 1.05, model: 'slender' },
   { x: 18, z: -34, variant: 3, scale: 1.05 },
   { x: -22, z: -44, variant: 0, scale: 1.0 },
   { x: 28, z: -44, variant: 5, scale: 1.0 },
-  { x: 42, z: -18, variant: 3, scale: 1.05 },
-  { x: -42, z: 4, variant: 5, scale: 1.0 },
-  { x: -14, z: -52, variant: 4, scale: 1.0 },
+  { x: 42, z: -18, variant: 3, scale: 1.05, model: 'slender' },
+  { x: -42, z: 4, variant: 5, scale: 1.0, model: 'slender' },
+  { x: -14, z: -52, variant: 4, scale: 1.0, model: 'slender' },
   { x: 30, z: -52, variant: 1, scale: 1.0 },
 ];
 
@@ -599,7 +601,7 @@ function createBackgroundForest(): THREE.Group {
  * Trees of the valley: seven silhouettes (three broadleaf, one pine, one wide tree,
  * one slim pale tree, one flowering tree) instanced per variant, plus a mixed distant
  * forest on the outer hills. Trunks inside the playable area have cylinder colliders.
- * Spots flagged `model: 'basic'` or `'sparse'` use the loaded Blender tree when it is available.
+ * Spots flagged `model: 'basic'`, `'sparse'` or `'slender'` use the loaded Blender tree when it is available.
  */
 export function createTrees(physics: Physics, models: WorldModels): THREE.Group {
   const group = new THREE.Group();
@@ -632,8 +634,9 @@ export function createTrees(physics: Physics, models: WorldModels): THREE.Group 
   const modelTrees: Record<ModelKind, TreeModel | null> = {
     basic: models.basicTree,
     sparse: models.sparseTree,
+    slender: models.slenderConifer,
   };
-  const modelSpots: Record<ModelKind, ModelSpot[]> = { basic: [], sparse: [] };
+  const modelSpots: Record<ModelKind, ModelSpot[]> = { basic: [], sparse: [], slender: [] };
 
   for (const spot of TREE_SPOTS) {
     const yaw = rng.range(0, Math.PI * 2);

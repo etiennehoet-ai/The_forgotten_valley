@@ -17,7 +17,7 @@ référence (si elle existe) et les rendus générés du modèle.
 | --- | --- | --- | --- |
 | `basic_tree` | Feuillu rond, arbre de référence (clairières, entrée) | 7,48 m | Livré |
 | `sparse_tree` | Feuillu irrégulier, plus épars et asymétrique, feuillage un peu plus clair/jaune | 7,24 m | Livré |
-| `slender_conifer` | Pin élancé à branches étagées, pentes et arrière-plans montagneux | ~9,5 m (proposé) | Esquisse à valider |
+| `slender_conifer` | Pin élancé à branches étagées, pentes et arrière-plans montagneux | ~9,6 m (aiguilles comprises) | Livré |
 | `ancient_tree` | Arbre ancien et tortueux, tronc noueux, écorce dédiée grise/claire | plus haut que `basic_tree` | À venir |
 
 ## Contenu actuel
@@ -35,13 +35,22 @@ référence (si elle existe) et les rendus générés du modèle.
 - `slender_conifer/reference/pin_etage_reference.webp` : pin étagé fourni le
   16 décembre 2026 (limite haute, trop réaliste).
 - `slender_conifer/renders/` :
-  - `01_esquisse_avant_apres.png` : pin procédural actuel (avant) contre
-    l'esquisse `slender_conifer` (après), face au soleil et de profil.
-  - `02_esquisse_azimuts.png` : esquisse seule, 4 azimuts.
-  - `03_esquisse_echelle.png` : échelle à caméra égale avec `basic_tree` et le
-    pin procédural.
-  - Esquisse : volumes seuls, couleurs plates (écorce + 4 verts), hauteur
-    9,52 m, envergure ≈ 6,2 m, tronc nu sous ≈ 3,4 m, 5 étages de branches.
+  - `01_esquisse_avant_apres.png`, `02_esquisse_azimuts.png`,
+    `03_esquisse_echelle.png` : esquisse initiale (volumes seuls, couleurs
+    plates, 5 étages symétriques, hauteur 9,52 m). Hauteur validée ; ajustements
+    demandés ensuite : étages moins symétriques et vraies aiguilles de pin.
+  - `04_azimuts.png` : modèle final, 4 azimuts.
+  - `05_gros_plans.png` : couronne, aiguillées d'une galette, pied du tronc,
+    sommet.
+  - `06_avant_apres.png` : pin procédural à cônes (avant) contre
+    `slender_conifer` (après), face au soleil et de profil.
+  - `07_echelle.png` : `basic_tree`, pin procédural et `slender_conifer` à
+    caméra égale.
+  - Modèle : 5 550 triangles (écorce 2 338, cœurs 1 200, cartes 2 012), GLB
+    1,82 Mo, hauteur ≈ 9,7 m aiguilles comprises, envergure ≈ 6,6 m, tronc nu
+    sous ≈ 3,4 m avec 5 chicots, 17 branches à des hauteurs et azimuts tous
+    différents, 61 masses de feuillage (cœurs aplatis + cartes d'aiguillées),
+    16 emplacements en jeu sur les pentes et les arrière-plans.
 - `ancient_tree/reference/arbre_ancien_tortueux_reference.webp` : arbre ancien
   tortueux (illustration peinte) fourni le 16 décembre 2026 (limite haute, trop
   réaliste).
