@@ -19,10 +19,13 @@ export interface TreeModel {
 /** Models loaded at boot. A missing or invalid file falls back to null (procedural trees). */
 export interface WorldModels {
   basicTree: TreeModel | null;
+  sparseTree: TreeModel | null;
 }
 
 const BASIC_TREE_FILE = 'assets/models/basic_tree.glb';
+const SPARSE_TREE_FILE = 'assets/models/sparse_tree.glb';
 const BASIC_TREE_COLLIDER = { colliderRadius: 0.55, colliderHalfHeight: 1.5 };
+const SPARSE_TREE_COLLIDER = { colliderRadius: 0.5, colliderHalfHeight: 1.5 };
 
 /** Loads the mesh parts of a GLB tree (double-sided mask and alpha cutoff come from the file). */
 async function loadTreeParts(loader: GLTFLoader, file: string): Promise<TreeModelPart[] | null> {
@@ -56,6 +59,13 @@ async function loadTreeParts(loader: GLTFLoader, file: string): Promise<TreeMode
 
 /** Loads the Blender-made tree models. Never throws: a failed model falls back to null. */
 export async function loadWorldModels(): Promise<WorldModels> {
-  const parts = await loadTreeParts(new GLTFLoader(), BASIC_TREE_FILE);
-  return { basicTree: parts ? { parts, ...BASIC_TREE_COLLIDER } : null };
+  const loader = new GLTFLoader();
+  const [basicParts, sparseParts] = await Promise.all([
+    loadTreeParts(loader, BASIC_TREE_FILE),
+    loadTreeParts(loader, SPARSE_TREE_FILE),
+  ]);
+  return {
+    basicTree: basicParts ? { parts: basicParts, ...BASIC_TREE_COLLIDER } : null,
+    sparseTree: sparseParts ? { parts: sparseParts, ...SPARSE_TREE_COLLIDER } : null,
+  };
 }

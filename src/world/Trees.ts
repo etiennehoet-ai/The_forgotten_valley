@@ -4,7 +4,7 @@ import type { Physics } from '../physics/Physics';
 import { clamp } from '../utils/math';
 import { createRandom } from '../utils/random';
 import { mergeParts, paintGeometryColor, refreshInstances } from './meshUtils';
-import type { WorldModels } from './modelAssets';
+import type { TreeModel, WorldModels } from './modelAssets';
 import { isInsideBounds, terrainHeight } from './terrainData';
 
 interface TreeVariant {
@@ -21,7 +21,21 @@ export interface TreeSpot {
   variant: number;
   scale: number;
   /** Uses the loaded Blender model instead of the procedural variant when available. */
-  model?: 'basic';
+  model?: ModelKind;
+}
+
+/** Blender tree models loaded at boot. */
+type ModelKind = 'basic' | 'sparse';
+const MODEL_KINDS: readonly ModelKind[] = ['basic', 'sparse'];
+const MODEL_GROUP_NAMES: Record<ModelKind, string> = { basic: 'Basic', sparse: 'Sparse' };
+
+/** A model tree placed in the valley, ready to be instanced. */
+interface ModelSpot {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  scale: number;
 }
 
 /**
@@ -38,21 +52,21 @@ export const TREE_SPOTS: readonly TreeSpot[] = [
   { x: -14, z: 38, variant: 5, scale: 1.0 },
   { x: 12, z: 38, variant: 0, scale: 1.0, model: 'basic' },
   { x: 24, z: 36, variant: 6, scale: 1.0 },
-  { x: -16, z: 28, variant: 2, scale: 0.95 },
-  { x: 22, z: 22, variant: 5, scale: 1.05 },
+  { x: -16, z: 28, variant: 2, scale: 0.95, model: 'sparse' },
+  { x: 22, z: 22, variant: 5, scale: 1.05, model: 'sparse' },
   { x: -26, z: 32, variant: 4, scale: 1.05 },
   { x: 30, z: 34, variant: 3, scale: 1.1 },
-  // Mid-valley path edges and clearings.
-  { x: -8, z: 8, variant: 0, scale: 1.0 },
+  // Mid-valley path edges and clearings. Eight spots use the Blender sparse tree (model: 'sparse').
+  { x: -8, z: 8, variant: 0, scale: 1.0, model: 'sparse' },
   { x: 8, z: 2, variant: 4, scale: 1.05 },
   { x: -18, z: 4, variant: 2, scale: 0.95 },
-  { x: 12, z: -14, variant: 1, scale: 1.0 },
+  { x: 12, z: -14, variant: 1, scale: 1.0, model: 'sparse' },
   { x: 24, z: -12, variant: 3, scale: 1.1 },
-  { x: 26, z: 14, variant: 1, scale: 1.05 },
-  { x: -24, z: 20, variant: 0, scale: 1.0 },
+  { x: 26, z: 14, variant: 1, scale: 1.05, model: 'sparse' },
+  { x: -24, z: 20, variant: 0, scale: 1.0, model: 'sparse' },
   { x: 20, z: 30, variant: 2, scale: 1.0 },
   { x: -18, z: 9, variant: 1, scale: 1.0 },
-  { x: 16, z: 6, variant: 0, scale: 1.0 },
+  { x: 16, z: 6, variant: 0, scale: 1.0, model: 'sparse' },
   { x: -32, z: -2, variant: 2, scale: 1.0 },
   { x: 30, z: 8, variant: 5, scale: 1.05 },
   { x: -28, z: -14, variant: 0, scale: 1.0 },
@@ -60,7 +74,7 @@ export const TREE_SPOTS: readonly TreeSpot[] = [
   { x: -26, z: -28, variant: 6, scale: 1.0 },
   { x: 34, z: 18, variant: 2, scale: 1.0 },
   { x: -36, z: 26, variant: 3, scale: 1.0 },
-  { x: 38, z: -2, variant: 4, scale: 1.0 },
+  { x: 38, z: -2, variant: 4, scale: 1.0, model: 'sparse' },
   { x: -38, z: -12, variant: 1, scale: 1.0 },
   { x: -20, z: 19, variant: 6, scale: 0.95 },
   { x: 24, z: -2, variant: 6, scale: 0.95 },
@@ -585,7 +599,7 @@ function createBackgroundForest(): THREE.Group {
  * Trees of the valley: seven silhouettes (three broadleaf, one pine, one wide tree,
  * one slim pale tree, one flowering tree) instanced per variant, plus a mixed distant
  * forest on the outer hills. Trunks inside the playable area have cylinder colliders.
- * Spots flagged `model: 'basic'` use the loaded Blender tree when it is available.
+ * Spots flagged `model: 'basic'` or `'sparse'` use the loaded Blender tree when it is available.
  */
 export function createTrees(physics: Physics, models: WorldModels): THREE.Group {
   const group = new THREE.Group();
@@ -617,22 +631,26 @@ export function createTrees(physics: Physics, models: WorldModels): THREE.Group 
   const spotsByVariant = variants.map(
     () => [] as { x: number; y: number; z: number; yaw: number; scale: number }[],
   );
-  const modelSpots: { x: number; y: number; z: number; yaw: number; scale: number }[] = [];
-  const basicTree = models.basicTree;
+  const modelTrees: Record<ModelKind, TreeModel | null> = {
+    basic: models.basicTree,
+    sparse: models.sparseTree,
+  };
+  const modelSpots: Record<ModelKind, ModelSpot[]> = { basic: [], sparse: [] };
 
   for (const spot of TREE_SPOTS) {
     const yaw = rng.range(0, Math.PI * 2);
-    if (basicTree && spot.model === 'basic') {
+    const modelTree = spot.model ? modelTrees[spot.model] : null;
+    if (spot.model && modelTree) {
       // Root flare sinks slightly into the ground; size varies moderately, never stretched.
       const y = terrainHeight(spot.x, spot.z) - 0.08;
       const scale = spot.scale * modelRng.range(0.94, 1.1);
-      modelSpots.push({ x: spot.x, y, z: spot.z, yaw, scale });
+      modelSpots[spot.model].push({ x: spot.x, y, z: spot.z, yaw, scale });
       physics.addCylinder(
         spot.x,
-        y + basicTree.colliderHalfHeight * scale,
+        y + modelTree.colliderHalfHeight * scale,
         spot.z,
-        basicTree.colliderRadius * scale,
-        basicTree.colliderHalfHeight * scale,
+        modelTree.colliderRadius * scale,
+        modelTree.colliderHalfHeight * scale,
       );
       continue;
     }
@@ -695,16 +713,19 @@ export function createTrees(physics: Physics, models: WorldModels): THREE.Group 
     group.add(trunks, canopies);
   });
 
-  // Blender basic tree: one InstancedMesh per part (bark, leaf cards, foliage cores).
-  if (basicTree) {
+  // Blender trees: one InstancedMesh per part (bark, leaf cards, foliage cores).
+  for (const kind of MODEL_KINDS) {
+    const modelTree = modelTrees[kind];
+    const entries = modelSpots[kind];
+    if (!modelTree || entries.length === 0) continue;
     const modelGroup = new THREE.Group();
-    modelGroup.name = 'TreeModelBasic';
-    for (const part of basicTree.parts) {
-      const mesh = new THREE.InstancedMesh(part.geometry, part.material, modelSpots.length);
+    modelGroup.name = `TreeModel${MODEL_GROUP_NAMES[kind]}`;
+    for (const part of modelTree.parts) {
+      const mesh = new THREE.InstancedMesh(part.geometry, part.material, entries.length);
       mesh.name = `TreeModel${part.material.name || 'Part'}`;
       mesh.castShadow = part.castShadow;
       mesh.receiveShadow = true;
-      modelSpots.forEach((entry, index) => {
+      entries.forEach((entry, index) => {
         dummy.position.set(entry.x, entry.y, entry.z);
         dummy.rotation.set(0, entry.yaw, 0);
         dummy.scale.setScalar(entry.scale);
