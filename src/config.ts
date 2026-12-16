@@ -99,14 +99,16 @@ export const CONFIG = {
       count: 32,
     },
     bamboo: {
-      stalks: 320,
-      clustersPerStalk: 5,
+      stalks: 340,
     },
     bushes: {
       count: 72,
     },
     grass: {
       tufts: 1100,
+    },
+    backgroundForest: {
+      count: 90,
     },
     mountains: {
       foothillCount: 16,

@@ -47,6 +47,25 @@ export const TEMPLE_X = pathCenterX(TEMPLE_Z);
 export const VIEWPOINT_X = world.trail.viewpointX;
 export const VIEWPOINT_Z = world.trail.viewpointZ;
 
+const VIEW_DIR_X = TEMPLE_X - VIEWPOINT_X;
+const VIEW_DIR_Z = TEMPLE_Z - VIEWPOINT_Z;
+const VIEW_DIR_LENGTH = Math.hypot(VIEW_DIR_X, VIEW_DIR_Z);
+
+/** True when a point lies in the open view cone from the viewpoint toward the temple. */
+export function isInViewpointSightline(
+  x: number,
+  z: number,
+  halfAngle: number,
+  maxDistance: number,
+): boolean {
+  const dx = x - VIEWPOINT_X;
+  const dz = z - VIEWPOINT_Z;
+  const distance = Math.hypot(dx, dz);
+  if (distance < 0.001 || distance > maxDistance) return false;
+  const alignment = (dx * VIEW_DIR_X + dz * VIEW_DIR_Z) / (distance * VIEW_DIR_LENGTH);
+  return alignment > Math.cos(halfAngle);
+}
+
 /** Horizontal distance from the path center line. */
 export function distanceToPath(x: number, z: number): number {
   return Math.abs(x - pathCenterX(z));

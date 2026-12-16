@@ -3,26 +3,40 @@ import { CONFIG } from '../config';
 import { createRandom } from '../utils/random';
 import { mergeParts, refreshInstances } from './meshUtils';
 import {
+  distanceToPath,
   distanceToTemple,
   distanceToTrail,
   distanceToViewpoint,
+  isInViewpointSightline,
   isInsideBounds,
   pathCenterX,
   terrainHeight,
+  trailPoint,
 } from './terrainData';
 
 interface Grove {
-  zMin: number;
-  zMax: number;
-  side: 1 | -1;
-  near: number;
-  far: number;
+  x: number;
+  z: number;
+  radius: number;
+  weight: number;
+  height: readonly [number, number];
 }
 
+/** Bamboo groves: dense cores with sparse fringes, separated by open meadows. */
 const GROVES: readonly Grove[] = [
-  { zMin: 6, zMax: 38, side: -1, near: 8.5, far: 24 },
-  { zMin: -30, zMax: -2, side: -1, near: 8.5, far: 22 },
-  { zMin: -12, zMax: 22, side: 1, near: 9, far: 24 },
+  // West side of the path.
+  { x: -13, z: 31, radius: 7.5, weight: 1.0, height: [6, 10.5] },
+  { x: -21, z: 23, radius: 5.5, weight: 0.6, height: [5, 8.5] },
+  { x: -12, z: 3, radius: 6.5, weight: 0.9, height: [6, 11] },
+  { x: -21, z: -7, radius: 7, weight: 1.0, height: [7, 11.5] },
+  { x: -11, z: -19, radius: 5.5, weight: 0.7, height: [5.5, 9.5] },
+  { x: -7, z: -35, radius: 5, weight: 0.6, height: [5, 8.5] },
+  // East side of the path.
+  { x: 13, z: 23, radius: 6.5, weight: 0.9, height: [6, 10] },
+  { x: 19, z: 9, radius: 7, weight: 1.0, height: [6.5, 11] },
+  { x: 12, z: -5, radius: 5.5, weight: 0.7, height: [5.5, 9] },
+  { x: 21, z: -19, radius: 6.5, weight: 0.9, height: [6.5, 11] },
+  { x: 23, z: -37, radius: 5.5, weight: 0.6, height: [5.5, 9] },
 ];
 
 interface Stalk {
@@ -35,6 +49,10 @@ interface Stalk {
   tiltZ: number;
   yaw: number;
   hue: number;
+  saturation: number;
+  lightness: number;
+  leafCount: number;
+  leafScale: number;
 }
 
 /** A small sprig of drooping bamboo blades, instanced as leaf clusters. */
@@ -56,6 +74,7 @@ function createLeafSprigGeometry(): THREE.BufferGeometry {
 
 /**
  * Bamboo groves on both sides of the path. Stalks and leaf clusters are instanced.
+ * Groves have dense cores and sparse fringes; young, mature and tall stalks mix.
  * Bamboo is light decoration: it has no physics collider.
  */
 export function createBamboo(): THREE.Group {
@@ -63,32 +82,102 @@ export function createBamboo(): THREE.Group {
   group.name = 'Bamboo';
 
   const rng = createRandom(5271);
-  const { stalks: stalkCount, clustersPerStalk } = CONFIG.world.bamboo;
-  const stalks: Stalk[] = [];
+  const { stalks: stalkCount } = CONFIG.world.bamboo;
+  const gateZ = CONFIG.world.gate.z;
+  const gateX = pathCenterX(gateZ);
+  const junction = trailPoint(0);
+  const spawnZ = CONFIG.world.path.spawnZ;
+  const totalWeight = GROVES.reduce((sum, grove) => sum + grove.weight, 0);
 
+  const pickGrove = (): Grove => {
+    let roll = rng.next() * totalWeight;
+    for (const grove of GROVES) {
+      roll -= grove.weight;
+      if (roll <= 0) return grove;
+    }
+    return GROVES[GROVES.length - 1];
+  };
+
+  const isOpenGround = (x: number, z: number): boolean => {
+    if (!isInsideBounds(x, z, 3)) return false;
+    if (distanceToTemple(x, z) < 19) return false;
+    if (distanceToPath(x, z) < 5.2) return false;
+    if (distanceToTrail(x, z) < 2.4) return false;
+    if (distanceToViewpoint(x, z) < 5.5) return false;
+    if (isInViewpointSightline(x, z, 0.62, 42)) return false;
+    if (Math.hypot(x - gateX, z - gateZ) < 6.5) return false;
+    if (Math.hypot(x - junction.x, z - junction.z) < 5) return false;
+    if (Math.hypot(x, z - spawnZ) < 7) return false;
+    return terrainHeight(x, z) <= 11.5;
+  };
+
+  const stalks: Stalk[] = [];
   let attempts = 0;
-  while (stalks.length < stalkCount && attempts < stalkCount * 30) {
+  while (stalks.length < stalkCount && attempts < stalkCount * 40) {
     attempts++;
-    const grove = GROVES[rng.int(0, GROVES.length - 1)];
-    const z = rng.range(grove.zMin, grove.zMax);
-    const x = pathCenterX(z) + grove.side * rng.range(grove.near, grove.far);
-    if (!isInsideBounds(x, z, 3)) continue;
-    if (distanceToTemple(x, z) < 18) continue;
-    if (distanceToTrail(x, z) < 2.2) continue;
-    if (distanceToViewpoint(x, z) < 4.5) continue;
-    const groundY = terrainHeight(x, z);
-    if (groundY > 11.5) continue;
+    const grove = pickGrove();
+    const core = rng.next() < 0.7;
+    const radial = core
+      ? Math.sqrt(rng.next()) * 0.65
+      : 0.65 + 0.35 * Math.sqrt(rng.next());
+    const angle = rng.range(0, Math.PI * 2);
+    const x = grove.x + Math.cos(angle) * grove.radius * radial;
+    const z = grove.z + Math.sin(angle) * grove.radius * radial;
+    if (!isOpenGround(x, z)) continue;
+
+    const baseHeight = rng.range(grove.height[0], grove.height[1]);
+    const typeRoll = rng.next();
+    let height: number;
+    let radius: number;
+    let leafCount: number;
+    let hue: number;
+    let saturation: number;
+    let lightness: number;
+    let leafScale: number;
+
+    if (typeRoll < 0.2) {
+      // Young, short and light stalks.
+      height = baseHeight * rng.range(0.4, 0.55);
+      radius = rng.range(0.032, 0.05);
+      leafCount = rng.int(2, 3);
+      hue = rng.range(0.19, 0.24);
+      saturation = rng.range(0.4, 0.5);
+      lightness = rng.range(0.42, 0.5);
+      leafScale = rng.range(0.6, 0.9);
+    } else if (typeRoll < 0.75) {
+      // Mature stalks.
+      height = baseHeight;
+      radius = rng.range(0.055, 0.08);
+      leafCount = rng.int(4, 5);
+      hue = rng.range(0.16, 0.22);
+      saturation = rng.range(0.38, 0.48);
+      lightness = rng.range(0.34, 0.42);
+      leafScale = rng.range(0.8, 1.15);
+    } else {
+      // Tall, thick and darker stalks.
+      height = baseHeight * rng.range(1.05, 1.2);
+      radius = rng.range(0.075, 0.1);
+      leafCount = rng.int(5, 6);
+      hue = rng.range(0.15, 0.2);
+      saturation = rng.range(0.35, 0.45);
+      lightness = rng.range(0.3, 0.38);
+      leafScale = rng.range(0.95, 1.3);
+    }
 
     stalks.push({
       x,
-      y: groundY - 0.05,
+      y: terrainHeight(x, z) - 0.05,
       z,
-      height: rng.range(6, 11),
-      radius: rng.range(0.05, 0.085),
+      height,
+      radius,
       tiltX: rng.range(-0.05, 0.05),
       tiltZ: rng.range(-0.05, 0.05),
       yaw: rng.range(0, Math.PI * 2),
-      hue: rng.range(0.16, 0.23),
+      hue,
+      saturation,
+      lightness,
+      leafCount,
+      leafScale,
     });
   }
 
@@ -100,17 +189,14 @@ export function createBamboo(): THREE.Group {
   stalkMesh.castShadow = true;
   stalkMesh.receiveShadow = true;
 
+  const totalLeaves = stalks.reduce((sum, stalk) => sum + stalk.leafCount, 0);
   const leafGeometry = createLeafSprigGeometry();
   const leafMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.9,
     side: THREE.DoubleSide,
   });
-  const leafMesh = new THREE.InstancedMesh(
-    leafGeometry,
-    leafMaterial,
-    stalks.length * clustersPerStalk,
-  );
+  const leafMesh = new THREE.InstancedMesh(leafGeometry, leafMaterial, totalLeaves);
   leafMesh.name = 'BambooLeaves';
   leafMesh.castShadow = true;
 
@@ -124,13 +210,13 @@ export function createBamboo(): THREE.Group {
     dummy.scale.set(stalk.radius, stalk.height, stalk.radius);
     dummy.updateMatrix();
     stalkMesh.setMatrixAt(index, dummy.matrix);
-    color.setHSL(stalk.hue, 0.42, 0.36 + (stalk.height - 6) * 0.016);
+    color.setHSL(stalk.hue, stalk.saturation, stalk.lightness);
     stalkMesh.setColorAt(index, color);
 
-    for (let cluster = 0; cluster < clustersPerStalk; cluster++) {
-      const heightRatio = rng.range(0.55, 0.99);
+    for (let cluster = 0; cluster < stalk.leafCount; cluster++) {
+      const heightRatio = rng.range(0.5, 0.99);
       const angle = rng.range(0, Math.PI * 2);
-      const spread = rng.range(0.25, 1.0);
+      const spread = rng.range(0.22, 1.0);
       dummy.position.set(
         stalk.x + Math.cos(angle) * spread,
         stalk.y + stalk.height * heightRatio,
@@ -141,11 +227,11 @@ export function createBamboo(): THREE.Group {
         rng.range(0, Math.PI * 2),
         rng.range(-0.5, 0.5),
       );
-      const scale = rng.range(0.7, 1.25);
+      const scale = stalk.leafScale * rng.range(0.75, 1.2);
       dummy.scale.set(scale, scale, scale);
       dummy.updateMatrix();
       leafMesh.setMatrixAt(leafIndex, dummy.matrix);
-      color.setHSL(rng.range(0.22, 0.29), rng.range(0.4, 0.55), rng.range(0.22, 0.33));
+      color.setHSL(rng.range(0.2, 0.3), rng.range(0.38, 0.56), rng.range(0.2, 0.35));
       leafMesh.setColorAt(leafIndex, color);
       leafIndex++;
     }

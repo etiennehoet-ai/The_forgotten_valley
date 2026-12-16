@@ -33,7 +33,7 @@ interface RockSpec {
 }
 
 /** Rocky outcrops placed on the hillside knolls, each made of a main boulder and smaller members. */
-const OUTCROPS: ReadonlyArray<{ x: number; z: number; scale: number }> = [
+export const OUTCROPS: ReadonlyArray<{ x: number; z: number; scale: number }> = [
   { x: -37, z: -23, scale: 2.0 },
   { x: 33, z: -34, scale: 1.9 },
   { x: 23, z: -9, scale: 1.6 },
