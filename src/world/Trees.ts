@@ -404,9 +404,11 @@ interface TreeCluster {
   kind: ClusterKind;
 }
 
+type BackgroundTreeKind = Exclude<ClusterKind, 'mixed'>;
+
 interface BackgroundLayer {
   mesh: THREE.InstancedMesh;
-  kind: Exclude<ClusterKind, 'mixed'>;
+  kind: BackgroundTreeKind;
   target: number;
   minHeight: number;
   maxHeight: number;
@@ -417,7 +419,7 @@ interface BackgroundLayer {
 interface BackgroundLoneSpot {
   x: number;
   z: number;
-  kind: Exclude<ClusterKind, 'mixed'>;
+  kind: BackgroundTreeKind;
 }
 
 const RING_MIN_RADIUS = 56;
@@ -494,15 +496,8 @@ function createBackgroundForest(): THREE.Group {
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
 
-  const writeTree = (
-    mesh: THREE.InstancedMesh,
-    index: number,
-    x: number,
-    y: number,
-    z: number,
-    minScale: number,
-    maxScale: number,
-  ): void => {
+  const writeTree = (layer: BackgroundLayer, index: number, x: number, y: number, z: number): void => {
+    const { mesh, minScale, maxScale } = layer;
     const scale = rng.range(minScale, maxScale);
     dummy.position.set(x, y - 0.25, z);
     dummy.rotation.set(0, rng.range(0, Math.PI * 2), 0);
@@ -515,7 +510,7 @@ function createBackgroundForest(): THREE.Group {
   };
 
   const fillLayer = (layer: BackgroundLayer): void => {
-    const { mesh, kind, target, minHeight, maxHeight, minScale, maxScale } = layer;
+    const { mesh, kind, target, minHeight, maxHeight } = layer;
     const pool = clusters.filter((cluster) => cluster.kind === kind || cluster.kind === 'mixed');
     let placed = 0;
     let attempts = 0;
@@ -542,7 +537,7 @@ function createBackgroundForest(): THREE.Group {
       const y = terrainHeight(x, z);
       if (y < minHeight || y > maxHeight) continue;
 
-      writeTree(mesh, placed, x, y, z, minScale, maxScale);
+      writeTree(layer, placed, x, y, z);
       placed++;
     }
     mesh.count = placed;
@@ -569,11 +564,10 @@ function createBackgroundForest(): THREE.Group {
   fillLayer(coniferLayer);
   fillLayer(broadleafLayer);
 
-  // Lone trees on the east and west flanks fill the last bare spots of the outer ring.
   const placeLoneSpots = (layer: BackgroundLayer, spots: readonly BackgroundLoneSpot[]): void => {
     for (const spot of spots) {
       const y = terrainHeight(spot.x, spot.z);
-      writeTree(layer.mesh, layer.mesh.count, spot.x, y, spot.z, layer.minScale, layer.maxScale);
+      writeTree(layer, layer.mesh.count, spot.x, y, spot.z);
       layer.mesh.count++;
     }
   };
