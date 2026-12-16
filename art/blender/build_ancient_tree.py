@@ -21,7 +21,7 @@ alpha-testées), appliqué à la silhouette validée en esquisse puis ajustée :
 - branches nues sans feuilles près de la base (4) et branches mortes hautes (3) ;
 - mousse et petites plantes au pied des racines (coussins vert sombre + cartes) ;
 - couronne large en coussins, vert olive plus sombre sur la grande branche basse à l'est.
-Hauteur ≈ 10,6 m, envergure ≈ 9 m.
+Hauteur ≈ 10,6 m, envergure ≈ 9,5 m.
 
 Conventions : Blender en Z haut, origine au centre de la base du tronc, échelle en mètres.
 L'export glTF convertit en Y haut pour Three.js.
@@ -257,11 +257,9 @@ def trunk_at(z):
 
 
 def add_burl(builder, center, rx, ry, rz, rng, tint):
-    """Nœud ou loupe d'écorce : icosphère irrégulière texturée avec l'écorce."""
+    """Nœud ou loupe d'écorce : icosphère irrégulière texturée avec l'écorce (UV d'écorce, subdiv 2)."""
     bm = bmesh.new()
     bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
-    bm.verts.ensure_lookup_table()
-    bm.faces.ensure_lookup_table()
     phase = rng.uniform(0.0, 2.0 * math.pi, size=3)
     spin = rng.uniform(0.0, 2.0 * math.pi)
     cs, sn = math.cos(spin), math.sin(spin)
@@ -314,8 +312,8 @@ def build_ancient_tree():
     )
 
     # Racines-charpentières qui rampent hors du tronc, en zigzag (deux virages en S).
+    axis, radius = trunk_at(0.40)
     for k, (az, length, curl, r0) in enumerate(ROOTS):
-        axis, radius = trunk_at(0.40)
         d = polar(az)
         side = np.array([-d[1], d[0], 0.0])
         start = axis + d * (radius * 0.80)
@@ -341,7 +339,7 @@ def build_ancient_tree():
         center = axis + polar(az) * (radius * 0.86)
         add_burl(bark, center, rx, ry, rz, rng, bark_tint(center, (k * 0.37) % 1.0))
 
-    def twig(start, az_deg, length, rise, seed, r0=0.06):
+    def twig(start, az_deg, length, rise, seed, r0):
         d = polar(az_deg)
         p1 = start + d * (length * 0.32) + up * (rise * 0.18 - 0.04)
         p2 = start + d * (length * 0.68) + up * (rise * 0.62)
@@ -391,9 +389,11 @@ def build_ancient_tree():
             add_mass(tip + up * 0.12, pad_r * rng.uniform(0.68, 0.80), bonus + 0.1)
         return pts
 
-    limb_pts = []
+    east_limb_pts = None
     for index, (z0, az, reach, rise, bend, twigs, bonus) in enumerate(LIMBS):
-        limb_pts.append(limb(z0, az, reach, rise, bend, twigs, bonus, 10.0 + index))
+        pts = limb(z0, az, reach, rise, bend, twigs, bonus, 10.0 + index)
+        if index == 0:
+            east_limb_pts = pts
 
     # Branche ou rameau nu (sans feuilles), avec fourches.
     def naked_limb(start, az_deg, length, rise, bend, r0, seed, forks=1):
@@ -429,7 +429,7 @@ def build_ancient_tree():
     # Branches mortes nues qui dépassent de la couronne (comme sur la référence).
     top_axis, top_radius = trunk_at(9.15)
     naked_limb(top_axis + polar(140.0) * (top_radius * 0.6), 140.0, 1.85, 1.00, 0.28, 0.085, 71.0, forks=2)
-    east_q, _ = tc.polyline_at(limb_pts[0], 0.70)
+    east_q, _ = tc.polyline_at(east_limb_pts, 0.70)
     naked_limb(east_q + up * 0.15, 16.0, 2.00, 0.60, 0.32, 0.080, 72.0, forks=2)
     mid_axis, mid_radius = trunk_at(6.45)
     naked_limb(mid_axis + polar(200.0) * (mid_radius * 0.8), 200.0, 1.70, 1.25, -0.25, 0.075, 73.0, forks=1)
