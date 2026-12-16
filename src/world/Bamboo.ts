@@ -87,14 +87,40 @@ function createLeafSprigGeometry(): THREE.BufferGeometry {
   const bladeCount = 5;
 
   for (let i = 0; i < bladeCount; i++) {
-    const blade = new THREE.PlaneGeometry(0.95, 0.2, 1, 1);
-    blade.translate(0.475, 0, 0);
+    const blade = new THREE.PlaneGeometry(0.55, 0.11, 1, 1);
+    blade.translate(0.275, 0, 0);
     blade.rotateZ(-rng.range(0.25, 0.55));
     blade.rotateY((i / bladeCount) * Math.PI * 2 + rng.range(-0.25, 0.25));
     blades.push(blade);
   }
 
   return mergeParts(blades, 'Unable to build bamboo leaf geometry');
+}
+
+/** Leaf clusters shrink away between these camera distances so dense groves stay readable. */
+const LEAF_NEAR_FADE_START = 1.5;
+const LEAF_NEAR_FADE_END = 4.0;
+
+/** Shrinks each leaf cluster smoothly to nothing as it gets close to the camera. */
+function fadeLeavesNearCamera(material: THREE.MeshStandardMaterial): void {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.leafNearFadeStart = { value: LEAF_NEAR_FADE_START };
+    shader.uniforms.leafNearFadeEnd = { value: LEAF_NEAR_FADE_END };
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform float leafNearFadeStart;\nuniform float leafNearFadeEnd;',
+      )
+      .replace(
+        '#include <begin_vertex>',
+        [
+          '#include <begin_vertex>',
+          'vec3 leafCenterView = (modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;',
+          'transformed *= smoothstep(leafNearFadeStart, leafNearFadeEnd, length(leafCenterView));',
+        ].join('\n'),
+      );
+  };
+  material.customProgramCacheKey = () => 'bamboo-leaves-near-fade';
 }
 
 /**
@@ -240,6 +266,7 @@ export function createBamboo(physics: Physics): THREE.Group {
     roughness: 0.9,
     side: THREE.DoubleSide,
   });
+  fadeLeavesNearCamera(leafMaterial);
   const leafMesh = new THREE.InstancedMesh(leafGeometry, leafMaterial, totalLeaves);
   leafMesh.name = 'BambooLeaves';
   leafMesh.castShadow = true;
