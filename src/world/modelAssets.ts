@@ -16,7 +16,7 @@ export interface TreeModel {
   colliderHalfHeight: number;
 }
 
-/** Models loaded at boot. A missing or invalid file falls back to null (procedural trees). */
+/** Models loaded at boot. A missing or invalid file gives null: its spots are left empty. */
 export interface WorldModels {
   basicTree: TreeModel | null;
   sparseTree: TreeModel | null;
@@ -79,12 +79,12 @@ async function loadTreeParts(loader: GLTFLoader, file: string): Promise<TreeMode
     });
 
     if (parts.length === 0) {
-      console.warn(`[models] ${file} contains no mesh, using procedural trees instead.`);
+      console.warn(`[models] ${file} contains no mesh, its spots are left empty.`);
       return null;
     }
     return parts;
   } catch (error) {
-    console.warn(`[models] Unable to load ${file}, using procedural trees instead.`, error);
+    console.warn(`[models] Unable to load ${file}, its spots are left empty.`, error);
     return null;
   }
 }

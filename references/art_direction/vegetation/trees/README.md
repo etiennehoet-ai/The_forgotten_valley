@@ -27,6 +27,9 @@ référence (si elle existe) et les rendus générés du modèle.
 Comparaison des 8 modèles finaux à la même échelle (rendus des GLB livrés) :
 `00_comparaison_finale.png`.
 
+En jeu, seuls ces 8 modèles Blender servent d'arbres : les anciens arbres procéduraux
+low-poly (variantes de la vallée et forêt des collines extérieures) ont été retirés.
+
 ## Contenu actuel
 
 - `basic_tree/renders/` : planches avant/après du premier arbre (01 à 09).
@@ -57,7 +60,7 @@ Comparaison des 8 modèles finaux à la même échelle (rendus des GLB livrés) 
     1,82 Mo, hauteur ≈ 9,7 m aiguilles comprises, envergure ≈ 6,6 m, tronc nu
     sous ≈ 3,4 m avec 5 chicots, 17 branches à des hauteurs et azimuts tous
     différents, 61 masses de feuillage (cœurs aplatis + cartes d'aiguillées),
-    16 emplacements en jeu sur les pentes et les arrière-plans.
+    16 emplacements en jeu (clairières, bords du chemin, pentes et flancs).
 - `ancient_tree/reference/arbre_ancien_tortueux_reference.webp` : arbre ancien
   tortueux (illustration peinte) fourni le 16 décembre 2026 (limite haute, trop
   réaliste).

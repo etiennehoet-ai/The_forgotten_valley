@@ -109,10 +109,6 @@ export const CONFIG = {
       entranceTufts: 72,
       flowers: 420,
     },
-    backgroundForest: {
-      count: 300,
-      broadleaf: 140,
-    },
     mountains: {
       foothillCount: 16,
       nearCount: 20,
