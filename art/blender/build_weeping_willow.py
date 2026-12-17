@@ -20,7 +20,7 @@ alpha-testées), appliqué à la silhouette validée en esquisse :
   pendantes accrochées le long des bras et des rameaux, qui descendent jusqu'à ≈ 1 m
   du sol en laissant voir le tronc sous la couronne ;
 - faîte en dôme et épaules, feuillage vert jaune pâle.
-Hauteur ≈ 9,5 m, envergure ≈ 9,2 m.
+Hauteur ≈ 9,7 m, envergure ≈ 9,3 m.
 
 Conventions : Blender en Z haut, origine au centre de la base du tronc, échelle en mètres.
 L'export glTF convertit en Y haut pour Three.js.
@@ -294,9 +294,7 @@ def make_willow_bark_textures(size=1024, seed=20292):
     # Stries fines et grain, en suivant les sillons.
     striation = 0.5 + 0.5 * np.sin(32.0 * u + 2.2 * np.sin(v * 3.0 + 0.4) + 0.8 * np.sin(v * 7.0 + 1.3))
     striation *= 0.55 + 0.45 * np.sin(53.0 * u + 1.7 * np.sin(v * 5.0 + 2.1) + 0.9)
-    grain = rng.random((size, size)).astype(np.float32)
-    grain = (grain + np.roll(grain, 1, 0) + np.roll(grain, 1, 1) + np.roll(grain, 2, 0)) / 4.0
-    grain = (grain - grain.min()) / (grain.max() - grain.min())
+    grain = tc.smooth_grain(rng, size)
 
     height = 0.70 * plates + 0.16 * striation + 0.14 * grain
     height = height * (1.0 - 0.56 * fissure) * (1.0 - 0.15 * crack)
@@ -321,17 +319,7 @@ def make_willow_bark_textures(size=1024, seed=20292):
     albedo[...] = np.clip(color + 0.5, 0.0, 255.0).astype(np.uint8)
 
     # Normal map dérivée de la hauteur (+U vers la droite, +V vers le haut).
-    dh_du = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * 0.5
-    dh_dv = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * 0.5
-    strength = 36.0
-    nx = -dh_du * strength
-    ny = -dh_dv * strength
-    inv = 1.0 / np.sqrt(nx * nx + ny * ny + 1.0)
-    normal = np.zeros((size, size, 3), dtype=np.uint8)
-    normal[..., 0] = np.clip((nx * inv * 0.5 + 0.5) * 255.0 + 0.5, 0, 255).astype(np.uint8)
-    normal[..., 1] = np.clip((ny * inv * 0.5 + 0.5) * 255.0 + 0.5, 0, 255).astype(np.uint8)
-    normal[..., 2] = np.clip((inv * 0.5 + 0.5) * 255.0 + 0.5, 0, 255).astype(np.uint8)
-    return albedo, normal
+    return albedo, tc.normal_map_from_height(height, 36.0)
 
 
 # ---------------------------------------------------------------------------
@@ -365,14 +353,7 @@ def bark_tint(point, u):
 
 def trunk_at(z):
     """Position (x, y, z) et rayon du tronc à la hauteur z."""
-    for i in range(1, len(TRUNK)):
-        z0, x0, y0, r0 = TRUNK[i - 1]
-        z1, x1, y1, r1 = TRUNK[i]
-        if z <= z1:
-            t = (z - z0) / (z1 - z0)
-            return np.array([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z]), r0 + (r1 - r0) * t
-    z0, x0, y0, r0 = TRUNK[-1]
-    return np.array([x0, y0, z]), r0
+    return tc.trunk_at(TRUNK, z)
 
 
 def add_hanging_card(cards, center, normal, down, height, uv_rect, tint, rng):
@@ -526,16 +507,6 @@ def build_weeping_willow():
         indices = sorted({int(np.clip(round(base_index + off), 0, max_tint)) for off in (-1, 0, 1)})
         return [CARD_TINTS[i] for i in indices]
 
-    def card_tint(tints):
-        tint = tints[int(rng.integers(0, len(tints)))]
-        jitter = rng.uniform(0.95, 1.07, size=3)
-        return (
-            min(tint[0] * float(jitter[0]), 1.24),
-            min(tint[1] * float(jitter[1]), 1.24),
-            min(tint[2] * float(jitter[2]), 1.24),
-            1.0,
-        )
-
     gold = math.pi * (3.0 - math.sqrt(5.0))
 
     # Rideaux : deux cœurs allongés empilés + cartes pendantes autour.
@@ -583,7 +554,7 @@ def build_weeping_willow():
             height = card_height * rng.uniform(0.84, 1.16)
             down = tc.normalize(np.array([dx + rng.uniform(-0.10, 0.10), dy + rng.uniform(-0.10, 0.10), -span]))
             cell = int(rng.integers(0, tc.SPRAY_CELLS))
-            add_hanging_card(cards, center, normal, down, height, tc.cell_uv(cell), card_tint(tints), rng)
+            add_hanging_card(cards, center, normal, down, height, tc.cell_uv(cell), tc.pick_card_tint(tints, rng), rng)
 
     # Faîte : chaque coussin reçoit un cœur et des cartes de ramilles en surface (sphère de Fibonacci).
     for center, radius, bonus in masses:
@@ -611,7 +582,7 @@ def build_weeping_willow():
             normal = direction * 0.85 + up * 0.55 + rng.normal(scale=0.25, size=3)
             size = float(np.clip(rng.uniform(0.46, 0.66) + 0.07 * radius, 0.44, 0.78))
             cell = int(rng.integers(0, tc.SPRAY_CELLS))
-            tc.add_card(cards, position, normal, size, tc.cell_uv(cell), card_tint(tints), rng)
+            tc.add_card(cards, position, normal, size, tc.cell_uv(cell), tc.pick_card_tint(tints, rng), rng)
 
     return bark, cores, cards
 

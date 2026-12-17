@@ -1,4 +1,4 @@
-"""Génère ginkgo : ginkgo doré en colonne, étages de branches montantes (5e arbre).
+"""Génère ginkgo : ginkgo doré en colonne, étages de branches montantes (7e arbre).
 
 Lancement :
   blender.exe -b --factory-startup --python art/blender/build_ginkgo.py
@@ -23,7 +23,7 @@ esquisse :
 - feuilles de ginkgo bilobées à nervures rayonnantes dessinées dans l'atlas, palette
   du vieil or ocre (bas, intérieur) au jaune clair (haut, extérieur) ;
 - écorce dédiée gris-brun à longues fissures verticales.
-Hauteur ≈ 11,6 m, envergure ≈ 5 m.
+Hauteur ≈ 11,6 m, envergure ≈ 4,9 m.
 
 Conventions : Blender en Z haut, origine au centre de la base du tronc, échelle en mètres.
 L'export glTF convertit en Y haut pour Three.js.
@@ -165,14 +165,7 @@ def bark_tint(point, _u):
 
 def trunk_at(z):
     """Position (x, y, z) et rayon du tronc à la hauteur z."""
-    for i in range(1, len(TRUNK)):
-        z0, x0, y0, r0 = TRUNK[i - 1]
-        z1, x1, y1, r1 = TRUNK[i]
-        if z <= z1:
-            t = (z - z0) / (z1 - z0)
-            return np.array([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z]), r0 + (r1 - r0) * t
-    z0, x0, y0, r0 = TRUNK[-1]
-    return np.array([x0, y0, z]), r0
+    return tc.trunk_at(TRUNK, z)
 
 
 # ---------------------------------------------------------------------------
@@ -369,9 +362,7 @@ def make_ginkgo_bark_textures(size=1024, seed=53012):
     # Stries verticales fines (fibres de l'écorce) et grain lissé.
     striation = 0.5 + 0.5 * np.sin(u * 36.0 + 1.8 * np.sin(v * 3.0 + 0.4) + 0.7 * np.sin(v * 7.0 + 1.3))
     striation *= 0.55 + 0.45 * np.sin(u * 58.0 + 1.5 * np.sin(v * 5.0 + 2.1) + 0.9)
-    grain = rng.random((size, size)).astype(np.float32)
-    grain = (grain + np.roll(grain, 1, 0) + np.roll(grain, 1, 1) + np.roll(grain, 2, 0)) / 4.0
-    grain = (grain - grain.min()) / (grain.max() - grain.min())
+    grain = tc.smooth_grain(rng, size)
 
     height = 0.70 * plates + 0.17 * striation + 0.13 * grain
     height = height * (1.0 - 0.58 * fissure)
@@ -396,17 +387,7 @@ def make_ginkgo_bark_textures(size=1024, seed=53012):
     albedo[...] = np.clip(color + 0.5, 0, 255).astype(np.uint8)
 
     # Normal map dérivée de la hauteur (+U vers la droite, +V vers le haut).
-    dh_du = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * 0.5
-    dh_dv = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * 0.5
-    strength = 34.0
-    nx = -dh_du * strength
-    ny = -dh_dv * strength
-    inv = 1.0 / np.sqrt(nx * nx + ny * ny + 1.0)
-    normal = np.zeros((size, size, 3), dtype=np.uint8)
-    normal[..., 0] = np.clip((nx * inv * 0.5 + 0.5) * 255.0 + 0.5, 0, 255).astype(np.uint8)
-    normal[..., 1] = np.clip((ny * inv * 0.5 + 0.5) * 255.0 + 0.5, 0, 255).astype(np.uint8)
-    normal[..., 2] = np.clip((inv * 0.5 + 0.5) * 255.0 + 0.5, 0, 255).astype(np.uint8)
-    return albedo, normal
+    return albedo, tc.normal_map_from_height(height, 34.0)
 
 
 # ---------------------------------------------------------------------------
@@ -563,14 +544,7 @@ def build_ginkgo():
             normal = direction * 0.95 + up * 0.36 + rng.normal(scale=0.22, size=3)
             size = float(np.clip(0.48 + 0.34 * radius + rng.uniform(-0.05, 0.07), 0.50, 0.90))
             cell = int(rng.integers(0, tc.SPRAY_CELLS))
-            tint = tints[int(rng.integers(0, len(tints)))]
-            jitter = rng.uniform(0.95, 1.07, size=3)
-            tint_rgba = (
-                min(tint[0] * float(jitter[0]), 1.24),
-                min(tint[1] * float(jitter[1]), 1.24),
-                min(tint[2] * float(jitter[2]), 1.24),
-                1.0,
-            )
+            tint_rgba = tc.pick_card_tint(tints, rng)
             tc.add_card(cards, position, normal, size, tc.cell_uv(cell), tint_rgba, rng)
 
     return bark, cores, cards

@@ -1,4 +1,4 @@
-"""Génère cliff_pine : pin penché en balcon, galettes de feuillage étagées (5e arbre).
+"""Génère cliff_pine : pin penché en balcon, galettes de feuillage étagées (6e arbre).
 
 Lancement :
   blender.exe -b --factory-startup --python art/blender/build_cliff_pine.py
@@ -13,7 +13,7 @@ Sorties (écrites par tree_common.export_tree) :
 
 Structure : même système que slender_conifer (écorce, cœurs opaques, cartes alpha-testées),
 appliqué à la silhouette validée en esquisse :
-- tronc penché vers l'est (≈ 25–30°) et sinueux, évasement et racines d'ancrage,
+- tronc penché vers l'est (≈ 24°) et sinueux, évasement et racines d'ancrage,
   3 nœuds/loupes ;
 - 11 branches en bras tendu, chacune portant une galette plate (« nuage » de pin),
   plus un coussin plus clair posé dessus pour l'étagement ;
@@ -21,7 +21,7 @@ appliqué à la silhouette validée en esquisse :
   éventails verticaux sur le pourtour, franges sous le bord et touffes montantes ;
 - branche morte nue au sommet (avec fourche) et deux petits chicots bas ;
 - écorce dédiée : plaques brun-rouge/gris en écailles, fissures profondes, normal map.
-Hauteur ≈ 7,4 m, envergure ≈ 9,2 m.
+Hauteur ≈ 7,6 m, envergure ≈ 10,3 m.
 
 Conventions : Blender en Z haut, origine au centre de la base du tronc, échelle en mètres.
 L'export glTF convertit en Y haut pour Three.js.
@@ -163,9 +163,7 @@ def make_cliff_pine_bark_textures(size=1024, seed=25292):
     # Stries fines et grain, en suivant les écailles.
     striation = 0.5 + 0.5 * np.sin(28.0 * u + 4.0 * v + 1.9 * np.sin(v * 3.0 + 0.5) + 0.7 * np.sin(v * 7.0 + 1.2))
     striation *= 0.55 + 0.45 * np.sin(46.0 * u - 6.0 * v + 1.5 * np.sin(v * 5.0 + 2.0) + 0.8)
-    grain = rng.random((size, size)).astype(np.float32)
-    grain = (grain + np.roll(grain, 1, 0) + np.roll(grain, 1, 1) + np.roll(grain, 2, 0)) / 4.0
-    grain = (grain - grain.min()) / (grain.max() - grain.min())
+    grain = tc.smooth_grain(rng, size)
 
     height = 0.72 * plates + 0.16 * striation + 0.12 * grain
     height = height * (1.0 - 0.60 * fissure)
@@ -190,17 +188,7 @@ def make_cliff_pine_bark_textures(size=1024, seed=25292):
     albedo[...] = np.clip(color + 0.5, 0.0, 255.0).astype(np.uint8)
 
     # Normal map dérivée de la hauteur (+U vers la droite, +V vers le haut).
-    dh_du = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * 0.5
-    dh_dv = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * 0.5
-    strength = 40.0
-    nx = -dh_du * strength
-    ny = -dh_dv * strength
-    inv = 1.0 / np.sqrt(nx * nx + ny * ny + 1.0)
-    normal = np.zeros((size, size, 3), dtype=np.uint8)
-    normal[..., 0] = np.clip((nx * inv * 0.5 + 0.5) * 255.0 + 0.5, 0, 255).astype(np.uint8)
-    normal[..., 1] = np.clip((ny * inv * 0.5 + 0.5) * 255.0 + 0.5, 0, 255).astype(np.uint8)
-    normal[..., 2] = np.clip((inv * 0.5 + 0.5) * 255.0 + 0.5, 0, 255).astype(np.uint8)
-    return albedo, normal
+    return albedo, tc.normal_map_from_height(height, 40.0)
 
 
 def make_cliff_pine_core_texture(size=512, seed=25295):
@@ -245,58 +233,23 @@ def bark_tint(point, _u):
 
 def trunk_at(z):
     """Position (x, y, z) et rayon du tronc à la hauteur z."""
-    for i in range(1, len(TRUNK)):
-        z0, x0, y0, r0 = TRUNK[i - 1]
-        z1, x1, y1, r1 = TRUNK[i]
-        if z <= z1:
-            t = (z - z0) / (z1 - z0)
-            return np.array([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z]), r0 + (r1 - r0) * t
-    z0, x0, y0, r0 = TRUNK[-1]
-    return np.array([x0, y0, z]), r0
+    return tc.trunk_at(TRUNK, z)
 
 
-def add_flat_core(builder, center, rx, ry, rz, rng, tint):
-    """Cœur de galette : icosphère irrégulière opaque écrasée (rx, ry, rz), texture d'aiguilles."""
+def add_blob(builder, center, rx, ry, rz, rng, tint, amp_a, amp_b, spin=False):
+    """Bloc irrégulier opaque (cœur de galette ou loupe d'écorce) : icosphère subdiv 2, UV (x, z)."""
     bm = bmesh.new()
     bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
     phase = rng.uniform(0.0, 2.0 * math.pi, size=3)
+    angle = rng.uniform(0.0, 2.0 * math.pi) if spin else 0.0
+    cs, sn = math.cos(angle), math.sin(angle)
     index_map = {}
     for vert in bm.verts:
         d = np.array(vert.co[:])
         bump = (
             1.0
-            + 0.09 * math.sin(3.1 * d[0] + phase[0]) * math.sin(2.7 * d[1] + phase[1])
-            + 0.07 * math.sin(4.3 * d[2] + phase[2])
-        )
-        position = np.array(center) + np.array([d[0] * rx, d[1] * ry, d[2] * rz]) * bump
-        index_map[vert.index] = builder.vert(position)
-    for face in bm.faces:
-        indices = []
-        uvs = []
-        colors = []
-        for vert in face.verts:
-            d = vert.co
-            indices.append(index_map[vert.index])
-            uvs.append((0.04 + 0.92 * (0.5 + 0.5 * d[0]), 0.04 + 0.92 * (0.5 + 0.5 * d[2])))
-            colors.append(tint)
-        builder.face(tuple(indices), uvs, colors, smooth=True)
-    bm.free()
-
-
-def add_burl(builder, center, rx, ry, rz, rng, tint):
-    """Nœud ou loupe d'écorce : icosphère irrégulière texturée avec l'écorce (UV d'écorce, subdiv 2)."""
-    bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
-    phase = rng.uniform(0.0, 2.0 * math.pi, size=3)
-    spin = rng.uniform(0.0, 2.0 * math.pi)
-    cs, sn = math.cos(spin), math.sin(spin)
-    index_map = {}
-    for vert in bm.verts:
-        d = np.array(vert.co[:])
-        bump = (
-            1.0
-            + 0.10 * math.sin(3.1 * d[0] + phase[0]) * math.sin(2.7 * d[1] + phase[1])
-            + 0.06 * math.sin(4.3 * d[2] + phase[2])
+            + amp_a * math.sin(3.1 * d[0] + phase[0]) * math.sin(2.7 * d[1] + phase[1])
+            + amp_b * math.sin(4.3 * d[2] + phase[2])
         )
         offset = np.array([
             (d[0] * cs - d[1] * sn) * rx,
@@ -388,7 +341,7 @@ def build_cliff_pine():
     for k, (z, az, rx, ry, rz) in enumerate(BURLS):
         axis, tr = trunk_at(z)
         center = axis + polar(az) * (tr * 0.86)
-        add_burl(bark, center, rx, ry, rz, rng, bark_tint(center, (k * 0.37) % 1.0))
+        add_blob(bark, center, rx, ry, rz, rng, bark_tint(center, (k * 0.37) % 1.0), 0.10, 0.06, spin=True)
 
     # Petits chicots bas et nus.
     for k, (z, az, length, rise) in enumerate(STUBS):
@@ -457,16 +410,6 @@ def build_cliff_pine():
     # rosace à plat sur le dessus, éventails verticaux sur le pourtour, franges et touffes.
     max_tint = len(CARD_TINTS) - 1
 
-    def pick_tint(tints):
-        tint = tints[int(rng.integers(0, len(tints)))]
-        jitter = rng.uniform(0.95, 1.07, size=3)
-        return (
-            min(tint[0] * float(jitter[0]), 1.24),
-            min(tint[1] * float(jitter[1]), 1.24),
-            min(tint[2] * float(jitter[2]), 1.24),
-            1.0,
-        )
-
     for center, rx, ry, rz, bonus, is_layer in masses:
         mean_r = (rx + ry) * 0.5
         height_factor = min(max((center[2] - 3.2) / 4.0, 0.0), 1.0)
@@ -475,7 +418,7 @@ def build_cliff_pine():
         core_shade = float(np.clip(0.70 + 0.04 * height_factor + rng.uniform(-0.03, 0.03), 0.64, 0.78))
         hue_cool = rng.uniform(-0.02, 0.04)
         core_tint = (core_shade * (0.92 + hue_cool), core_shade, core_shade * (1.0 - 0.5 * hue_cool), 1.0)
-        add_flat_core(cores, center, rx * 0.50, ry * 0.50, rz * 0.46, rng, core_tint)
+        add_blob(cores, center, rx * 0.50, ry * 0.50, rz * 0.46, rng, core_tint, 0.09, 0.07)
 
         level = 0.55 + 2.45 * height_factor + bonus + rng.uniform(-0.35, 0.35)
         base_index = float(np.clip(level * max_tint / 3.0, 0.0, max_tint))
@@ -497,7 +440,7 @@ def build_cliff_pine():
             normal = up + radial * rng.uniform(-0.30, 0.36) + tangential * rng.uniform(-0.36, 0.36)
             size = float(np.clip(mean_r * rng.uniform(0.48, 0.68), 0.48, 1.0))
             cell = int(rng.integers(0, tc.SPRAY_CELLS))
-            add_spray_card(cards, base, grow, normal, size, tc.cell_uv(cell), pick_tint(tints), rng)
+            add_spray_card(cards, base, grow, normal, size, tc.cell_uv(cell), tc.pick_card_tint(tints, rng), rng)
 
         # 2. Éventails verticaux sur le pourtour : donnent la silhouette en aiguilles.
         n_rim = int(round(12.0 * mean_r)) + (3 if is_layer else 5)
@@ -513,7 +456,7 @@ def build_cliff_pine():
             normal = tangential + radial * rng.uniform(-0.18, 0.18) + up * rng.uniform(-0.22, 0.45)
             size = float(np.clip(mean_r * rng.uniform(0.42, 0.60), 0.46, 0.90))
             cell = int(rng.integers(0, tc.SPRAY_CELLS))
-            add_spray_card(cards, base, grow, normal, size, tc.cell_uv(cell), pick_tint(tints), rng)
+            add_spray_card(cards, base, grow, normal, size, tc.cell_uv(cell), tc.pick_card_tint(tints, rng), rng)
 
         # 3. Franges sous le bord : épaississent la galette et cassent le dessous trop net.
         n_under = int(round(6.5 * mean_r)) + 2
@@ -529,7 +472,7 @@ def build_cliff_pine():
             normal = tangential + radial * rng.uniform(-0.15, 0.15) + up * rng.uniform(-0.30, 0.30)
             size = float(np.clip(mean_r * rng.uniform(0.36, 0.52), 0.44, 0.78))
             cell = int(rng.integers(0, tc.SPRAY_CELLS))
-            add_spray_card(cards, base, grow, normal, size, tc.cell_uv(cell), pick_tint(tints), rng)
+            add_spray_card(cards, base, grow, normal, size, tc.cell_uv(cell), tc.pick_card_tint(tints, rng), rng)
 
         # 4. Touffes montantes au sommet de la galette.
         n_tuft = 5 if is_layer else 8
@@ -545,7 +488,7 @@ def build_cliff_pine():
             normal = tangential + up * rng.uniform(-0.25, 0.25)
             size = float(np.clip(mean_r * rng.uniform(0.40, 0.56), 0.44, 0.80))
             cell = int(rng.integers(0, tc.SPRAY_CELLS))
-            add_spray_card(cards, base, grow, normal, size, tc.cell_uv(cell), pick_tint(tints), rng)
+            add_spray_card(cards, base, grow, normal, size, tc.cell_uv(cell), tc.pick_card_tint(tints, rng), rng)
 
     return bark, cores, cards
 

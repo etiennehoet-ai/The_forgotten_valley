@@ -355,6 +355,27 @@ def make_needle_core_texture(needle_palette, dark, light, seed, size=CORE_TEXTUR
     return np.clip(buf[..., :3] * 255.0 + 0.5, 0.0, 255.0).astype(np.uint8)
 
 
+def smooth_grain(rng, size):
+    """Bruit fin lissé et normalisé (grain d'écorce), répétable par enroulement."""
+    grain = rng.random((size, size)).astype(np.float32)
+    grain = (grain + np.roll(grain, 1, 0) + np.roll(grain, 1, 1) + np.roll(grain, 2, 0)) / 4.0
+    return (grain - grain.min()) / (grain.max() - grain.min())
+
+
+def normal_map_from_height(height, strength):
+    """Normal map tangente (convention OpenGL, +U vers la droite, +V vers le haut) dérivée d'une carte de hauteur."""
+    dh_du = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * 0.5
+    dh_dv = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * 0.5
+    nx = -dh_du * strength
+    ny = -dh_dv * strength
+    inv = 1.0 / np.sqrt(nx * nx + ny * ny + 1.0)
+    normal = np.zeros((*height.shape, 3), dtype=np.uint8)
+    normal[..., 0] = np.clip((nx * inv * 0.5 + 0.5) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    normal[..., 1] = np.clip((ny * inv * 0.5 + 0.5) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    normal[..., 2] = np.clip((inv * 0.5 + 0.5) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    return normal
+
+
 def make_bark_textures(size=1024, seed=20262):
     """Écorce 1024² répétable : albedo (sRGB) et normal map (tangente, convention OpenGL)."""
     rng = np.random.default_rng(seed)
@@ -503,6 +524,18 @@ def polyline_at(points, t):
             point = pts[i - 1] + (pts[i] - pts[i - 1]) * local
             return point, normalize(pts[i] - pts[i - 1])
     return pts[-1], normalize(pts[-1] - pts[-2])
+
+
+def trunk_at(trunk, z):
+    """Position (x, y, z) et rayon d'un tronc tabulé [(z, x, y, rayon), ...] à la hauteur z."""
+    for i in range(1, len(trunk)):
+        z0, x0, y0, r0 = trunk[i - 1]
+        z1, x1, y1, r1 = trunk[i]
+        if z <= z1:
+            t = (z - z0) / (z1 - z0)
+            return np.array([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z]), r0 + (r1 - r0) * t
+    z0, x0, y0, r0 = trunk[-1]
+    return np.array([x0, y0, z]), r0
 
 
 def add_tube(
@@ -655,6 +688,18 @@ def add_core(builder, center, radius, rng, tint, core_scale, flat=0.88):
             colors.append(tint)
         builder.face(tuple(indices), uvs, colors, smooth=True)
     bm.free()
+
+
+def pick_card_tint(tints, rng):
+    """Choisit une teinte de carte parmi `tints` avec une légère variation (plafonnée à 1,24)."""
+    tint = tints[int(rng.integers(0, len(tints)))]
+    jitter = rng.uniform(0.95, 1.07, size=3)
+    return (
+        min(tint[0] * float(jitter[0]), 1.24),
+        min(tint[1] * float(jitter[1]), 1.24),
+        min(tint[2] * float(jitter[2]), 1.24),
+        1.0,
+    )
 
 
 def add_card(builder, center, normal, size, uv_rect, tint, rng):

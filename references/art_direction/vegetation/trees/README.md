@@ -86,7 +86,6 @@ référence (si elle existe) et les rendus générés du modèle.
     chemin sur le terrain le plus plat trouvé près du chemin : écart ≤ 0,2 m sur
     2,5 m, pour que racines et mousse restent au sol), collisionneur élargi à
     1,05 m de rayon pour couvrir le pied évasé (jusqu'à ≈ 1,34 m au sol).
-
 - `weeping_willow/renders/` :
   - `01_azimuts.png` : modèle final, 4 azimuts.
   - `02_gros_plans.png` : couronne en ombrelle, tronc penché, pied et racines,
@@ -109,7 +108,8 @@ référence (si elle existe) et les rendus générés du modèle.
     tendus portant des galettes plates étagées, branche morte au sommet,
     écorce brun-rouge/gris en écailles + normal map, aiguilles vert sombre
     bleuté ; 2 emplacements sur le flanc est ((34, 26) et (32, -8)), penchés
-    vers le bas de la pente (yaw fixe), collisionneur 0,85 m / 1,5 m.
+    vers le bas de la pente (yaw fixe -1,22 et -1,97 rad), collisionneur
+    0,85 m / 1,5 m.
 - `ginkgo/renders/` :
   - `01_azimuts.png` : modèle final, 4 azimuts.
   - `02_gros_plans.png` : couronne dorée, tronc et pied, feuilles en éventail,
