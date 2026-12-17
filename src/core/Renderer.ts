@@ -19,8 +19,13 @@ export class Renderer {
   }
 
   resize(width: number, height: number): void {
-    this.webgl.setPixelRatio(Math.min(window.devicePixelRatio, CONFIG.renderer.maxPixelRatio));
-    this.webgl.setSize(Math.max(width, 1), Math.max(height, 1));
+    const safeWidth = Math.max(width, 1);
+    const safeHeight = Math.max(height, 1);
+    const deviceRatio = Math.min(window.devicePixelRatio, CONFIG.renderer.maxPixelRatio);
+    // Keep the rendered pixel count under the budget; the browser upscales to the canvas size.
+    const budgetRatio = Math.sqrt(CONFIG.renderer.maxPixels / (safeWidth * safeHeight));
+    this.webgl.setPixelRatio(Math.min(deviceRatio, budgetRatio));
+    this.webgl.setSize(safeWidth, safeHeight);
   }
 
   dispose(): void {

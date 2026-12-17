@@ -8,6 +8,7 @@ import { Ui } from '../ui/Ui';
 import { createLighting, type Lighting } from '../world/Lighting';
 import type { WorldModels } from '../world/modelAssets';
 import { getSpawnPoint } from '../world/terrainData';
+import { cycleTerrainMode, disposeTerrainMaterial } from '../world/terrainMaterial';
 import { createWorld } from '../world/World';
 import { Input, type LookMode } from './Input';
 import { Renderer } from './Renderer';
@@ -100,6 +101,7 @@ export class Game {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('resize', this.handleResize);
     this.input.dispose();
+    disposeTerrainMaterial();
 
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) {
@@ -182,6 +184,10 @@ export class Game {
   };
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    // Compare terrain materials: old vertex colors, test zone, new material everywhere.
+    if (event.code === 'KeyT' && !event.repeat) {
+      cycleTerrainMode();
+    }
     // In drag-look mode, Escape is not handled by the browser, so the game handles it.
     if (event.code === 'Escape' && this.started && !this.paused && !this.input.pointerLocked) {
       this.pause();

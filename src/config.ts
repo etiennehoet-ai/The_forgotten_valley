@@ -8,6 +8,9 @@ export const CONFIG = {
   },
   renderer: {
     maxPixelRatio: 2,
+    // Upper bound on rendered pixels (2560x1440): larger screens render below native
+    // resolution and are upscaled by the browser. 1080p at pixel ratio 1 is unaffected.
+    maxPixels: 3_700_000,
   },
   camera: {
     fov: 55,
@@ -47,6 +50,37 @@ export const CONFIG = {
       segments: 160,
       visualSize: 240,
       visualSegments: 200,
+    },
+    terrainMaterial: {
+      textures: {
+        // orm.jpg packs R = ambient occlusion and G = roughness in one linear data texture.
+        grass: {
+          color: 'assets/textures/terrain/grass_color.jpg',
+          normal: 'assets/textures/terrain/grass_normal.jpg',
+          orm: 'assets/textures/terrain/grass_orm.jpg',
+        },
+        dirt: {
+          color: 'assets/textures/terrain/dirt_color.jpg',
+          normal: 'assets/textures/terrain/dirt_normal.jpg',
+          orm: 'assets/textures/terrain/dirt_orm.jpg',
+        },
+        rock: {
+          color: 'assets/textures/terrain/rock_color.jpg',
+          normal: 'assets/textures/terrain/rock_normal.jpg',
+          orm: 'assets/textures/terrain/rock_orm.jpg',
+        },
+      },
+      // Size in meters of one texture repeat. Slightly above the source physical size
+      // (grass 2.51 m, dirt 1.40 m) to keep close-up detail and hide tiling.
+      tileMeters: { grass: 3.2, dirt: 2.0, rock: 3.5 },
+      tint: { grass: 0xe6f0d0, dirt: 0xf2ece0, rock: 0xe9eef2 },
+      normalStrength: { grass: 1.0, dirt: 1.0, rock: 1.0 },
+      roughness: { grass: 0.95, dirt: 0.96, rock: 0.92 },
+      aoStrength: 0.35,
+      macroStrength: 0.14,
+      anisotropy: 4,
+      // Spatial blend from the old vertex-color look to the new material inside this zone.
+      testZone: { centerX: -14, centerZ: -8, innerRadius: 20, outerRadius: 42, warp: 6 },
     },
     path: {
       halfWidth: 1.6,

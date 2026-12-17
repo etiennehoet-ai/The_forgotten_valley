@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import type { Physics } from '../physics/Physics';
 import { smoothstep, valueNoise2D } from '../utils/math';
+import { attachTerrainMaterial } from './terrainMaterial';
 import {
   buildHeightfieldData,
   distanceToPath,
@@ -133,6 +134,7 @@ function createTerrainMesh(size: number, segments: number): THREE.Mesh {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'TerrainSurface';
   mesh.receiveShadow = true;
+  attachTerrainMaterial(mesh, material);
   return mesh;
 }
 

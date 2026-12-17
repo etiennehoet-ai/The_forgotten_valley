@@ -1,9 +1,9 @@
 import type { LookMode } from '../core/Input';
 
 const HUD_POINTER =
-  'ZQSD se déplacer · Souris regarder · Maj courir · Espace sauter · Molette zoom · Échap pause';
+  'ZQSD se déplacer · Souris regarder · Maj courir · Espace sauter · Molette zoom · T comparer le sol · Échap pause';
 const HUD_DRAG =
-  'ZQSD se déplacer · Clic maintenu + souris regarder · Maj courir · Espace sauter · Molette zoom · Échap pause';
+  'ZQSD se déplacer · Clic maintenu + souris regarder · Maj courir · Espace sauter · Molette zoom · T comparer le sol · Échap pause';
 
 function getElement(id: string): HTMLElement {
   const element = document.getElementById(id);
