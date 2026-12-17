@@ -177,8 +177,9 @@ export function createBushes(): THREE.Group {
     return true;
   };
 
-  // Small groups under trees.
+  // Small groups under the valley trees; background conifers outside the bounds are skipped.
   for (const tree of TREE_SPOTS) {
+    if (!isInsideBounds(tree.x, tree.z, 3.5)) continue;
     const bushCount = rng.int(1, 2);
     for (let i = 0; i < bushCount; i++) {
       const angle = rng.range(0, Math.PI * 2);

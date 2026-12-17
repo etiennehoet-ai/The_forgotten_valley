@@ -3,7 +3,7 @@ import type { Physics } from '../physics/Physics';
 import { createRandom } from '../utils/random';
 import { refreshInstances } from './meshUtils';
 import type { TreeModel, WorldModels } from './modelAssets';
-import { terrainHeight } from './terrainData';
+import { isInsideBounds, terrainHeight } from './terrainData';
 
 export interface TreeSpot {
   x: number;
@@ -41,8 +41,8 @@ interface ModelSpot {
 /**
  * Trees placed by role, from the most common broadleaf to the rare landmark trees.
  * Spots stay clear of the path, the trail, the viewpoint sight line, the temple building
- * and the rock outcrops. Background conifers sit on the outer hills, outside the playable
- * bounds.
+ * and the rock outcrops. Background conifers form a ring on the outer hills around the
+ * valley.
  */
 export const TREE_SPOTS: readonly TreeSpot[] = [
   // Basic tree — common broadleaf of meadows and clearings (22 spots: entrance meadow,
@@ -88,8 +88,8 @@ export const TREE_SPOTS: readonly TreeSpot[] = [
   { x: -2, z: -33, model: 'sparse', scale: 1.0 },
   { x: 35, z: 9, model: 'sparse', scale: 1.05 },
   // Slender conifer — slopes and backdrop (24 spots in the valley: upper west and east
-  // slopes, north and east rims around the temple, plus 27 background spots on the outer
-  // hills outside the playable bounds).
+  // slopes, north and east rims around the temple, plus 27 background spots forming a ring
+  // on the outer hills around the valley).
   { x: -14, z: 38, model: 'slender', scale: 1.0 },
   { x: -26, z: 32, model: 'slender', scale: 1.05 },
   { x: 24, z: -12, model: 'slender', scale: 1.1 },
@@ -114,7 +114,8 @@ export const TREE_SPOTS: readonly TreeSpot[] = [
   { x: 46, z: -30, model: 'slender', scale: 1.1 },
   { x: 35, z: -62, model: 'slender', scale: 1.05 },
   { x: 46, z: -39, model: 'slender', scale: 1.05 },
-  // Slender conifer backdrop on the outer hills, outside the playable bounds.
+  // Slender conifer backdrop ring on the outer hills; spots outside the playable bounds
+  // get no collider.
   { x: -74, z: -22, model: 'slender', scale: 1.0 },
   { x: -70, z: -30, model: 'slender', scale: 1.05 },
   { x: -22, z: -66, model: 'slender', scale: 1.05 },
@@ -177,8 +178,8 @@ export const TREE_SPOTS: readonly TreeSpot[] = [
 
 /**
  * Trees of the valley: the eight Blender tree models, each instanced per part (bark, leaf
- * cards, foliage cores). Trunks inside the playable area have cylinder colliders.
- * A spot whose model failed to load is skipped.
+ * cards, foliage cores). Trunks inside the playable area have cylinder colliders; background
+ * spots outside the bounds have none. A spot whose model failed to load is skipped.
  */
 export function createTrees(physics: Physics, models: WorldModels): THREE.Group {
   const group = new THREE.Group();
@@ -209,22 +210,23 @@ export function createTrees(physics: Physics, models: WorldModels): THREE.Group 
   };
 
   for (const spot of TREE_SPOTS) {
-    // Always draw the random yaw so fixed-yaw spots do not shift the sequence of later spots.
-    const randomYaw = rng.range(0, Math.PI * 2);
-    const yaw = spot.yaw ?? randomYaw;
+    const yaw = spot.yaw ?? rng.range(0, Math.PI * 2);
     const modelTree = modelTrees[spot.model];
     if (!modelTree) continue;
     // Root flare sinks slightly into the ground; size varies moderately, never stretched.
     const y = terrainHeight(spot.x, spot.z) - 0.08;
     const scale = spot.scale * modelRng.range(0.94, 1.1);
     modelSpots[spot.model].push({ x: spot.x, y, z: spot.z, yaw, scale });
-    physics.addCylinder(
-      spot.x,
-      y + modelTree.colliderHalfHeight * scale,
-      spot.z,
-      modelTree.colliderRadius * scale,
-      modelTree.colliderHalfHeight * scale,
-    );
+    // Boundary walls keep the player inside the bounds: outer background conifers need no collider.
+    if (isInsideBounds(spot.x, spot.z, 0)) {
+      physics.addCylinder(
+        spot.x,
+        y + modelTree.colliderHalfHeight * scale,
+        spot.z,
+        modelTree.colliderRadius * scale,
+        modelTree.colliderHalfHeight * scale,
+      );
+    }
   }
 
   const dummy = new THREE.Object3D();

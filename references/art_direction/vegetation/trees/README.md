@@ -24,21 +24,46 @@ référence (si elle existe) et les rendus générés du modèle.
 | `ginkgo` | Environnement du temple, zones aménagées | ≈ 11,6 m | Livré |
 | `blossom_tree` | Quelques points remarquables, près du temple ou d'un chemin | ≈ 6,3 m | Livré |
 
-## Emplacements en jeu (première répartition par rôle)
+## Rôles, fréquences et lieux (référence pour les placements)
 
-Répartition de départ, vouée à évoluer : 84 arbres dans la vallée et 27 conifères
-d'arrière-plan sur les collines extérieures (hors zone jouable).
+Rôles donnés par le développeur le 17 décembre 2026. Ce sont les règles de
+référence pour tout nouvel emplacement ou nouveau type d'arbre : les nombres
+ci-dessous sont la répartition actuelle et peuvent évoluer, mais chaque type
+garde son rôle et sa fréquence relative (du plus courant au plus rare).
 
-| Type | Nombre | Où |
-| --- | --- | --- |
-| `basic_tree` | 22 | Prairies et clairières : entrée, carrefour, prairies de l'est, abords du temple |
-| `sparse_tree` | 16 | Zones ouvertes, transitions et lisières des bosquets de bambou |
-| `slender_conifer` | 24 + 27 | Pentes et flancs de la vallée, ainsi que 27 arrière-plans sur les collines |
-| `ancient_tree` | 1 | Approche du temple, à (4, -21) |
-| `weeping_willow` | 3 | Creux bas et humides près du chemin (pas encore de point d'eau) |
-| `cliff_pine` | 6 | Deux buttes de l'est, flanc ouest, falaise nord derrière le temple, bord nord-est |
-| `ginkgo` | 8 | Deux paires sur l'approche et deux paires autour du temple |
-| `blossom_tree` | 4 | Départ du chemin, prairie du carrefour, bord du sentier, flanc est du temple |
+| Type | Rôle (référence) | Fréquence | Où (répartition actuelle) | Nombre actuel |
+| --- | --- | --- | --- | --- |
+| `basic_tree` | Feuillu courant, prairies et clairières | très courant | Entrée, carrefour, prairies de l'est, clairières des abords du temple | 22 |
+| `sparse_tree` | Zones ouvertes, transitions et lisières | courant | Lisières des bosquets de bambou, zones ouvertes et transitions | 16 |
+| `slender_conifer` | Pentes et arrière-plans | très courant sur les reliefs | Pentes et flancs de la vallée (24), collines extérieures en arrière-plan (27) | 24 + 27 |
+| `ancient_tree` | Arbre remarquable, près d'un lieu important | exceptionnel (unique) | Approche du temple, à (4, -21) | 1 |
+| `weeping_willow` | Bord de l'eau, zones humides | rare, ponctuel | Creux bas et humides près du chemin ; la vallée n'a pas encore de point d'eau | 3 |
+| `cliff_pine` | Falaises et reliefs montagneux | ponctuel | Deux buttes de l'est, flanc ouest, falaise nord derrière le temple, bord nord-est | 6 |
+| `ginkgo` | Environnement du temple, zones aménagées | réservé au temple | Deux paires sur l'approche, deux paires autour du sanctuaire, échelle 1,0 | 8 |
+| `blossom_tree` | Quelques points remarquables, près du temple ou d'un chemin | rare | Départ du chemin, prairie du carrefour, bord du sentier, flanc est du temple | 4 |
+
+Total actuel : 84 arbres dans la vallée et 27 conifères d'arrière-plan en couronne
+sur les collines autour de la vallée.
+
+Principes de placement retenus :
+
+- Garder les troncs à distance du chemin (≥ 4 m du centre), du sentier
+  (≥ 3 m), du belvédère, de la ligne de vue du belvédère vers le temple, du
+  temple et des rochers (y compris les rochers aléatoires).
+- Ne pas planter dans les bosquets de bambou ; les lisières reviennent à
+  `sparse_tree`.
+- Espacer les troncs d'au moins ≈ 5 m (davantage pour les grands arbres :
+  ≈ 6,5 m pour `ginkgo`, ≈ 8,5 m pour `weeping_willow`, ≈ 9 m pour
+  `cliff_pine`, ≈ 10 m pour `ancient_tree`).
+- `ancient_tree` reste unique ; `weeping_willow` ne va que dans un creux humide
+  ou au bord d'un point d'eau ; `ginkgo` reste groupé autour du temple en
+  rangées régulières ; `blossom_tree` reste peu nombreux, sur des points
+  remarquables près d'un chemin ou du temple.
+- Les arbres de la couronne d'arrière-plan sont des `slender_conifer` ; ceux
+  situés hors zone jouable n'ont pas de collisionneur (les murs de limite
+  empêchent le joueur d'y aller).
+- Les pentes raides et les bords de falaise accueillent `slender_conifer` ou
+  `cliff_pine` ; les prairies et clairières plates accueillent `basic_tree`.
 
 Comparaison des 8 modèles finaux à la même échelle (rendus des GLB livrés) :
 `00_comparaison_finale.png`.
