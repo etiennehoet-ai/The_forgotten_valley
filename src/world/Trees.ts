@@ -39,36 +39,64 @@ interface ModelSpot {
 }
 
 /**
- * Trees at clearing edges, grove borders and hillsides.
- * Spots stay clear of the path, the trail, the viewpoint sight line and the temple plateau.
+ * Trees placed by role, from the most common broadleaf to the rare landmark trees.
+ * Spots stay clear of the path, the trail, the viewpoint sight line, the temple building
+ * and the rock outcrops. Background conifers sit on the outer hills, outside the playable
+ * bounds.
  */
 export const TREE_SPOTS: readonly TreeSpot[] = [
-  // Entrance meadow and gate framing: four basic trees, two sparse trees and two slender
-  // conifers on the hillsides behind the meadow.
+  // Basic tree — common broadleaf of meadows and clearings (22 spots: entrance meadow,
+  // trail-side clearings, east meadows and clearings around the temple approach).
   { x: 7.5, z: 29, model: 'basic', scale: 0.95 },
-  { x: -7, z: 21, model: 'basic', scale: 1.0 },
   { x: 6.5, z: 17, model: 'basic', scale: 0.95 },
-  { x: -14, z: 38, model: 'slender', scale: 1.0 },
   { x: 12, z: 38, model: 'basic', scale: 1.0 },
+  { x: 2, z: 0, model: 'basic', scale: 1.0 },
+  { x: 15, z: 0, model: 'basic', scale: 0.95 },
+  { x: 18, z: 18, model: 'basic', scale: 1.0 },
+  { x: 22, z: 2, model: 'basic', scale: 1.0 },
+  { x: 27, z: 8, model: 'basic', scale: 0.95 },
+  { x: 28, z: 19, model: 'basic', scale: 1.05 },
+  { x: 26, z: 33, model: 'basic', scale: 1.05 },
+  { x: 30, z: 37, model: 'basic', scale: 1.05 },
+  { x: 26, z: 41, model: 'basic', scale: 1.0 },
+  { x: 35, z: 40, model: 'basic', scale: 1.05 },
+  { x: -22, z: 8, model: 'basic', scale: 1.0 },
+  { x: -29, z: 23, model: 'basic', scale: 1.0 },
+  { x: 14, z: -31, model: 'basic', scale: 0.95 },
+  { x: 12, z: -20, model: 'basic', scale: 0.95 },
+  { x: 20, z: -32, model: 'basic', scale: 1.0 },
+  { x: 26, z: -25, model: 'basic', scale: 1.0 },
+  { x: -12, z: -38, model: 'basic', scale: 1.0 },
+  { x: 30, z: -45, model: 'basic', scale: 1.0 },
+  { x: 33, z: -50, model: 'basic', scale: 1.05 },
+  // Sparse tree — open zones, transitions and grove edges (16 spots, mostly on bamboo
+  // fringes along the path, the trail and the hillside transitions).
   { x: -16, z: 28, model: 'sparse', scale: 0.95 },
   { x: 22, z: 22, model: 'sparse', scale: 1.05 },
-  { x: -26, z: 32, model: 'slender', scale: 1.05 },
-  // Mid-valley path edges and clearings: six sparse trees and five slender conifers; the spot
-  // east of the path near z = -21 uses the ancient tree, a single landmark tree placed on the
-  // flattest ground near the path so its roots and moss sit on the terrain.
   { x: -8, z: 8, model: 'sparse', scale: 1.0 },
-  { x: 4, z: -21, model: 'ancient', scale: 1.0 },
   { x: 12, z: -14, model: 'sparse', scale: 1.0 },
-  { x: 24, z: -12, model: 'slender', scale: 1.1 },
   { x: 26, z: 14, model: 'sparse', scale: 1.05 },
   { x: -24, z: 20, model: 'sparse', scale: 1.0 },
   { x: 16, z: 6, model: 'sparse', scale: 1.0 },
+  { x: 38, z: -2, model: 'sparse', scale: 1.0 },
+  { x: 17, z: 42, model: 'sparse', scale: 1.05 },
+  { x: -11, z: -31, model: 'sparse', scale: 0.95 },
+  { x: 6, z: -4, model: 'sparse', scale: 0.95 },
+  { x: 13, z: 14, model: 'sparse', scale: 1.05 },
+  { x: 19, z: -26, model: 'sparse', scale: 1.0 },
+  { x: 22, z: 37, model: 'sparse', scale: 1.05 },
+  { x: -2, z: -33, model: 'sparse', scale: 1.0 },
+  { x: 35, z: 9, model: 'sparse', scale: 1.05 },
+  // Slender conifer — slopes and backdrop (24 spots in the valley: upper west and east
+  // slopes, north and east rims around the temple, plus 27 background spots on the outer
+  // hills outside the playable bounds).
+  { x: -14, z: 38, model: 'slender', scale: 1.0 },
+  { x: -26, z: 32, model: 'slender', scale: 1.05 },
+  { x: 24, z: -12, model: 'slender', scale: 1.1 },
   { x: -32, z: -2, model: 'slender', scale: 1.0 },
   { x: -28, z: -14, model: 'slender', scale: 1.0 },
   { x: -36, z: 26, model: 'slender', scale: 1.0 },
-  { x: 38, z: -2, model: 'sparse', scale: 1.0 },
   { x: -38, z: -12, model: 'slender', scale: 1.0 },
-  // Viewpoint framing and hillsides: nine slender conifers for the mountain backdrop.
   { x: -30, z: -8, model: 'slender', scale: 1.0 },
   { x: -28, z: -24, model: 'slender', scale: 1.15 },
   { x: 32, z: -30, model: 'slender', scale: 1.15 },
@@ -78,19 +106,73 @@ export const TREE_SPOTS: readonly TreeSpot[] = [
   { x: 42, z: -18, model: 'slender', scale: 1.05 },
   { x: -42, z: 4, model: 'slender', scale: 1.0 },
   { x: -14, z: -52, model: 'slender', scale: 1.0 },
-  // Weeping willow: single landmark west of the path edge, leaning toward the path and slightly
-  // south (fixed yaw) so its hanging curtain stays clear of the ancient tree to the north.
-  { x: 5, z: -14, model: 'willow', scale: 1.0, yaw: 3.7 },
-  // Cliff pines on the east hillside, leaning downhill toward the south (fixed yaws).
+  { x: -46, z: -64, model: 'slender', scale: 1.1 },
+  { x: -33, z: -56, model: 'slender', scale: 1.05 },
+  { x: 41, z: -64, model: 'slender', scale: 1.1 },
+  { x: 46, z: -61, model: 'slender', scale: 1.05 },
+  { x: 46, z: -24, model: 'slender', scale: 1.05 },
+  { x: 46, z: -30, model: 'slender', scale: 1.1 },
+  { x: 35, z: -62, model: 'slender', scale: 1.05 },
+  { x: 46, z: -39, model: 'slender', scale: 1.05 },
+  // Slender conifer backdrop on the outer hills, outside the playable bounds.
+  { x: -74, z: -22, model: 'slender', scale: 1.0 },
+  { x: -70, z: -30, model: 'slender', scale: 1.05 },
+  { x: -22, z: -66, model: 'slender', scale: 1.05 },
+  { x: -2, z: -80, model: 'slender', scale: 1.1 },
+  { x: 12, z: -66, model: 'slender', scale: 1.0 },
+  { x: 42, z: -52, model: 'slender', scale: 1.1 },
+  { x: 62, z: -48, model: 'slender', scale: 1.0 },
+  { x: 72, z: -28, model: 'slender', scale: 1.05 },
+  { x: 76, z: -6, model: 'slender', scale: 1.0 },
+  { x: 76, z: 4, model: 'slender', scale: 1.05 },
+  { x: 66, z: 34, model: 'slender', scale: 1.1 },
+  { x: 54, z: 48, model: 'slender', scale: 1.0 },
+  { x: 40, z: 60, model: 'slender', scale: 1.05 },
+  { x: 30, z: 66, model: 'slender', scale: 1.0 },
+  { x: 18, z: 70, model: 'slender', scale: 1.05 },
+  { x: -12, z: 70, model: 'slender', scale: 1.0 },
+  { x: -22, z: 68, model: 'slender', scale: 1.05 },
+  { x: -52, z: 50, model: 'slender', scale: 1.1 },
+  { x: -60, z: 44, model: 'slender', scale: 1.0 },
+  { x: -70, z: 24, model: 'slender', scale: 1.05 },
+  { x: -74, z: 14, model: 'slender', scale: 1.0 },
+  { x: -32, z: -66, model: 'slender', scale: 1.05 },
+  { x: 54, z: -56, model: 'slender', scale: 1.1 },
+  { x: 72, z: 20, model: 'slender', scale: 1.0 },
+  { x: 48, z: 56, model: 'slender', scale: 1.05 },
+  { x: -14, z: 60, model: 'slender', scale: 1.0 },
+  { x: -66, z: 34, model: 'slender', scale: 1.05 },
+  // Ancient tree — single landmark near the temple approach, on flat ground by the path.
+  { x: 4, z: -21, model: 'ancient', scale: 1.0 },
+  // Weeping willows — low wet hollows near the path, leaning toward the open ground
+  // (fixed yaws). The valley has no water body yet, so these mark the dampest spots.
+  { x: -12, z: 21, model: 'willow', scale: 1.0, yaw: -0.25 },
+  { x: 8.5, z: 2.5, model: 'willow', scale: 1.0, yaw: 3.1 },
+  { x: 18, z: 30, model: 'willow', scale: 1.0, yaw: 3.6 },
+  // Cliff pines — two on the east knolls and four on cliff rims (west flank, north cliff
+  // behind the temple, north-east edge), leaning downhill (fixed yaws).
   { x: 34, z: 26, model: 'cliffpine', scale: 1.0, yaw: -1.22 },
   { x: 32, z: -8, model: 'cliffpine', scale: 1.0, yaw: -1.97 },
-  // Golden ginkgos framing the temple approach, one on each side of the path.
+  { x: -40, z: -59, model: 'cliffpine', scale: 1.0, yaw: -0.56 },
+  { x: -43, z: -20, model: 'cliffpine', scale: 1.0, yaw: -0.77 },
+  { x: -13, z: -64, model: 'cliffpine', scale: 1.0, yaw: -0.72 },
+  { x: 42, z: 38, model: 'cliffpine', scale: 1.0, yaw: 2.78 },
+  // Ginkgos — temple environment: two pairs on the approach and two pairs flanking the hall
+  // on the plateau (formal rows, so all share scale 1.0).
   { x: 10, z: -26, model: 'ginkgo', scale: 1.0 },
   { x: -6, z: -27, model: 'ginkgo', scale: 1.0 },
-  // Flowering trees in open ground, clear of the bamboo groves and other trees: one in the
-  // meadow east of the path near the trail junction, one at the path start behind the spawn.
+  { x: 2.1, z: -39, model: 'ginkgo', scale: 1.0 },
+  { x: 12.9, z: -39, model: 'ginkgo', scale: 1.0 },
+  { x: -2.9, z: -49, model: 'ginkgo', scale: 1.0 },
+  { x: 20.7, z: -49, model: 'ginkgo', scale: 1.0 },
+  { x: -2.1, z: -58, model: 'ginkgo', scale: 1.0 },
+  { x: 19.9, z: -58, model: 'ginkgo', scale: 1.0 },
+  // Blossom trees — a few remarkable points: path start, junction meadow, viewpoint trail
+  // edge and east side of the temple.
   { x: 5, z: 10, model: 'blossom', scale: 1.0 },
   { x: 0, z: 39, model: 'blossom', scale: 1.0 },
+  { x: -16, z: 10.5, model: 'blossom', scale: 1.0 },
+  { x: 27, z: -53, model: 'blossom', scale: 1.0 },
 ];
 
 /**

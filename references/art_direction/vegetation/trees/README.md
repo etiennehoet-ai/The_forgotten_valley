@@ -15,14 +15,30 @@ référence (si elle existe) et les rendus générés du modèle.
 
 | Dossier | Rôle en jeu | Hauteur | État |
 | --- | --- | --- | --- |
-| `basic_tree` | Feuillu rond, arbre de référence (clairières, entrée) | 7,48 m | Livré |
-| `sparse_tree` | Feuillu irrégulier, plus épars et asymétrique, feuillage un peu plus clair/jaune | 7,24 m | Livré |
-| `slender_conifer` | Pin élancé à branches étagées, pentes et arrière-plans montagneux | ~9,6 m (aiguilles comprises) | Livré |
-| `ancient_tree` | Arbre ancien et tortueux, tronc noueux, écorce dédiée grise/claire | ~10,6 m | Livré |
-| `weeping_willow` | Saule pleureur penché, arbre-repère au bord du chemin | ≈ 9,7 m | Livré |
-| `cliff_pine` | Pin en balcon penché, flancs de colline | ≈ 7,6 m | Livré |
-| `ginkgo` | Ginkgo doré en colonne, approche du temple | ≈ 11,6 m | Livré |
-| `blossom_tree` | Arbre en fleurs (prunier sauvage), prairie du carrefour et départ du chemin | ≈ 6,3 m | Livré |
+| `basic_tree` | Feuillu courant, prairies et clairières | 7,48 m | Livré |
+| `sparse_tree` | Zones ouvertes, transitions et lisières | 7,24 m | Livré |
+| `slender_conifer` | Pentes et arrière-plans | ~9,6 m (aiguilles comprises) | Livré |
+| `ancient_tree` | Arbre remarquable, près d'un lieu important | ~10,6 m | Livré |
+| `weeping_willow` | Bord de l'eau, zones humides | ≈ 9,7 m | Livré |
+| `cliff_pine` | Falaises et reliefs montagneux | ≈ 7,6 m | Livré |
+| `ginkgo` | Environnement du temple, zones aménagées | ≈ 11,6 m | Livré |
+| `blossom_tree` | Quelques points remarquables, près du temple ou d'un chemin | ≈ 6,3 m | Livré |
+
+## Emplacements en jeu (première répartition par rôle)
+
+Répartition de départ, vouée à évoluer : 84 arbres dans la vallée et 27 conifères
+d'arrière-plan sur les collines extérieures (hors zone jouable).
+
+| Type | Nombre | Où |
+| --- | --- | --- |
+| `basic_tree` | 22 | Prairies et clairières : entrée, carrefour, prairies de l'est, abords du temple |
+| `sparse_tree` | 16 | Zones ouvertes, transitions et lisières des bosquets de bambou |
+| `slender_conifer` | 24 + 27 | Pentes et flancs de la vallée, ainsi que 27 arrière-plans sur les collines |
+| `ancient_tree` | 1 | Approche du temple, à (4, -21) |
+| `weeping_willow` | 3 | Creux bas et humides près du chemin (pas encore de point d'eau) |
+| `cliff_pine` | 6 | Deux buttes de l'est, flanc ouest, falaise nord derrière le temple, bord nord-est |
+| `ginkgo` | 8 | Deux paires sur l'approche et deux paires autour du temple |
+| `blossom_tree` | 4 | Départ du chemin, prairie du carrefour, bord du sentier, flanc est du temple |
 
 Comparaison des 8 modèles finaux à la même échelle (rendus des GLB livrés) :
 `00_comparaison_finale.png`.
@@ -60,7 +76,8 @@ low-poly (variantes de la vallée et forêt des collines extérieures) ont été
     1,82 Mo, hauteur ≈ 9,7 m aiguilles comprises, envergure ≈ 6,6 m, tronc nu
     sous ≈ 3,4 m avec 5 chicots, 17 branches à des hauteurs et azimuts tous
     différents, 61 masses de feuillage (cœurs aplatis + cartes d'aiguillées),
-    16 emplacements en jeu (clairières, bords du chemin, pentes et flancs).
+    24 emplacements dans la vallée (pentes, flancs et lisières) et 27 conifères
+    d'arrière-plan sur les collines extérieures.
 - `ancient_tree/reference/arbre_ancien_tortueux_reference.webp` : arbre ancien
   tortueux (illustration peinte) fourni le 16 décembre 2026 (limite haute, trop
   réaliste).
@@ -101,9 +118,11 @@ low-poly (variantes de la vallée et forêt des collines extérieures) ont été
     2,14 Mo, hauteur ≈ 9,7 m, envergure ≈ 9,3 m ; tronc penché vers l'est
     (≈ 29°), couronne en ombrelle, rideaux de feuillage retombants, écorce
     brun-gris à sillons + normal map, feuilles étroites vert jaune pâle ;
-    1 emplacement en jeu à (5, -14), penché vers le chemin et légèrement vers le
-    sud (yaw fixe 3,7 rad) pour dégager l'arbre ancien voisin, collisionneur
-    0,85 m de rayon / 1,6 m de demi-hauteur.
+    3 emplacements dans les creux bas et humides près du chemin : (-12, 21),
+    (8,5, 2,5) et (18, 30), penchés vers l'espace ouvert (yaws fixes -0,25,
+    3,1 et 3,6 rad), collisionneur 0,85 m de rayon / 1,6 m de demi-hauteur.
+    La vallée n'a pas encore de point d'eau : ces creux marquent les zones
+    humides en attendant un plan d'eau.
 - `cliff_pine/renders/` :
   - `01_azimuts.png` : modèle final, 4 azimuts.
   - `02_gros_plans.png` : galettes de la couronne, tronc penché et racines,
@@ -113,9 +132,11 @@ low-poly (variantes de la vallée et forêt des collines extérieures) ont été
     1,87 Mo, hauteur ≈ 7,6 m, envergure ≈ 10,3 m ; tronc penché, 11 bras
     tendus portant des galettes plates étagées, branche morte au sommet,
     écorce brun-rouge/gris en écailles + normal map, aiguilles vert sombre
-    bleuté ; 2 emplacements sur le flanc est ((34, 26) et (32, -8)), penchés
-    vers le bas de la pente (yaw fixe -1,22 et -1,97 rad), collisionneur
-    0,85 m / 1,5 m.
+    bleuté ; 6 emplacements : deux buttes de l'est
+    ((34, 26) et (32, -8)) et quatre bords de falaise ((-40, -59), (-43, -20),
+    (-13, -64) derrière le temple et (42, 38) au bord nord-est), penchés vers le
+    bas de la pente (yaws fixes -1,22, -1,97, -0,56, -0,77, -0,72 et 2,78 rad),
+    collisionneur 0,85 m / 1,5 m.
 - `ginkgo/renders/` :
   - `01_azimuts.png` : modèle final, 4 azimuts.
   - `02_gros_plans.png` : couronne dorée, tronc et pied, feuilles en éventail,
@@ -124,9 +145,11 @@ low-poly (variantes de la vallée et forêt des collines extérieures) ont été
   - Modèle : 8 101 triangles (écorce 3 465, cœurs 1 640, cartes 2 996), GLB
     1,94 Mo, hauteur ≈ 11,6 m, envergure ≈ 4,9 m ; tronc droit, 27 branches
     montantes en 8 étages, atlas de feuilles en éventail bilobées, écorce
-    gris-brun à fissures verticales + normal map ; 2 emplacements de part et
-    d'autre du chemin vers le temple ((10, -26) et (-6, -27)), collisionneur
-    0,60 m / 2,0 m.
+    gris-brun à fissures verticales + normal map ; 8 emplacements autour du
+    temple : deux paires sur l'approche ((10, -26), (-6, -27), puis (2,1, -39)
+    et (12,9, -39)) et deux paires autour du sanctuaire ((-2,9, -49),
+    (20,7, -49), (-2,1, -58) et (19,9, -58)), échelle 1,0 pour des rangées
+    régulières, collisionneur 0,60 m / 2,0 m.
 - `blossom_tree/renders/` :
   - `01_azimuts.png` : modèle final, 4 azimuts.
   - `02_gros_plans.png` : couronne en fleurs, tronc tordu et racines, fleurs
@@ -136,11 +159,11 @@ low-poly (variantes de la vallée et forêt des collines extérieures) ont été
   - Modèle : 3 695 triangles (écorce 1 799, cœurs 580, cartes 1 316), GLB
     1,89 Mo, hauteur ≈ 6,3 m, envergure ≈ 7,0 m ; tronc sombre tordu, 6 branches
     basses, 20 nuages de fleurs à 5 pétales rose pâle à blanc, pousses vert
-    tendre, 2 rameaux nus, écorce brun très foncé + normal map ; 2 emplacements
-    en terrain ouvert, hors des bosquets de bambou et à l'écart des autres arbres
-    ((5, 10) dans la prairie à l'est du chemin près du carrefour du sentier, et
-    (0, 39) au départ du chemin derrière le point d'apparition), collisionneur
-    0,55 m / 1,4 m.
+    tendre, 2 rameaux nus, écorce brun très foncé + normal map ; 4 emplacements
+    remarquables : (5, 10) dans la prairie à l'est du chemin près du carrefour du
+    sentier, (0, 39) au départ du chemin derrière le point d'apparition,
+    (-16, 10,5) au bord du sentier du belvédère et (27, -53) sur le flanc est du
+    temple, collisionneur 0,55 m / 1,4 m.
 
 ## Esquisses des nouveaux types (validées, modèles finaux livrés)
 
