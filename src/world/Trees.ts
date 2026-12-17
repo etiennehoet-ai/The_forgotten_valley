@@ -110,17 +110,19 @@ export const TREE_SPOTS: readonly TreeSpot[] = [
   { x: -14, z: -52, variant: 4, scale: 1.0, model: 'slender' },
   { x: 30, z: -52, variant: 1, scale: 1.0 },
   // New tree types, appended so the yaw and scale sequence of the existing spots stays unchanged.
-  // Weeping willow: single landmark west of the path edge, leaning toward the path (fixed yaw).
-  { x: 5, z: -14, variant: 4, scale: 1.0, model: 'willow', yaw: Math.PI },
+  // Weeping willow: single landmark west of the path edge, leaning toward the path and slightly
+  // south (fixed yaw) so its hanging curtain stays clear of the ancient tree to the north.
+  { x: 5, z: -14, variant: 4, scale: 1.0, model: 'willow', yaw: 3.7 },
   // Cliff pines on the east hillside, leaning downhill toward the south (fixed yaws).
   { x: 34, z: 26, variant: 3, scale: 1.0, model: 'cliffpine', yaw: -1.22 },
   { x: 32, z: -8, variant: 3, scale: 1.0, model: 'cliffpine', yaw: -1.97 },
   // Golden ginkgos framing the temple approach, one on each side of the path.
   { x: 10, z: -26, variant: 0, scale: 1.0, model: 'ginkgo' },
   { x: -6, z: -27, variant: 0, scale: 1.0, model: 'ginkgo' },
-  // Flowering trees in the entrance meadow, east of the path.
-  { x: 12, z: 23, variant: 6, scale: 1.0, model: 'blossom' },
-  { x: 12, z: 12, variant: 6, scale: 1.0, model: 'blossom' },
+  // Flowering trees in open ground, clear of the bamboo groves and other trees: one in the
+  // meadow east of the path near the trail junction, one at the path start behind the spawn.
+  { x: 5, z: 10, variant: 6, scale: 1.0, model: 'blossom' },
+  { x: 0, z: 39, variant: 6, scale: 1.0, model: 'blossom' },
 ];
 
 /** Vertical color gradient on a canopy: darker underneath, lighter on top. */

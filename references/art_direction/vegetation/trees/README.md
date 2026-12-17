@@ -22,7 +22,7 @@ référence (si elle existe) et les rendus générés du modèle.
 | `weeping_willow` | Saule pleureur penché, arbre-repère au bord du chemin | ≈ 9,7 m | Livré |
 | `cliff_pine` | Pin en balcon penché, flancs de colline | ≈ 7,6 m | Livré |
 | `ginkgo` | Ginkgo doré en colonne, approche du temple | ≈ 11,6 m | Livré |
-| `blossom_tree` | Arbre en fleurs (prunier sauvage), prairie d'entrée | ≈ 6,3 m | Livré |
+| `blossom_tree` | Arbre en fleurs (prunier sauvage), prairie du carrefour et départ du chemin | ≈ 6,3 m | Livré |
 
 ## Contenu actuel
 
@@ -96,8 +96,9 @@ référence (si elle existe) et les rendus générés du modèle.
     2,14 Mo, hauteur ≈ 9,7 m, envergure ≈ 9,3 m ; tronc penché vers l'est
     (≈ 29°), couronne en ombrelle, rideaux de feuillage retombants, écorce
     brun-gris à sillons + normal map, feuilles étroites vert jaune pâle ;
-    1 emplacement en jeu à (5, -14), penché vers le chemin (yaw fixe π),
-    collisionneur 0,85 m de rayon / 1,6 m de demi-hauteur.
+    1 emplacement en jeu à (5, -14), penché vers le chemin et légèrement vers le
+    sud (yaw fixe 3,7 rad) pour dégager l'arbre ancien voisin, collisionneur
+    0,85 m de rayon / 1,6 m de demi-hauteur.
 - `cliff_pine/renders/` :
   - `01_azimuts.png` : modèle final, 4 azimuts.
   - `02_gros_plans.png` : galettes de la couronne, tronc penché et racines,
@@ -130,7 +131,10 @@ référence (si elle existe) et les rendus générés du modèle.
     1,89 Mo, hauteur ≈ 6,3 m, envergure ≈ 7,0 m ; tronc sombre tordu, 6 branches
     basses, 20 nuages de fleurs à 5 pétales rose pâle à blanc, pousses vert
     tendre, 2 rameaux nus, écorce brun très foncé + normal map ; 2 emplacements
-    dans la prairie d'entrée ((12, 23) et (12, 12)), collisionneur 0,55 m / 1,4 m.
+    en terrain ouvert, hors des bosquets de bambou et à l'écart des autres arbres
+    ((5, 10) dans la prairie à l'est du chemin près du carrefour du sentier, et
+    (0, 39) au départ du chemin derrière le point d'apparition), collisionneur
+    0,55 m / 1,4 m.
 
 ## Esquisses des nouveaux types (validées, modèles finaux livrés)
 
