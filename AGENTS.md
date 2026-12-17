@@ -248,6 +248,37 @@ Les éléments d'un même environnement doivent partager :
 
 Éviter le mélange d'assets visuellement incompatibles.
 
+### 7.4 Végétation et placement des arbres
+
+Le placement des arbres est une première intégration cohérente, pas une
+répartition définitive. Privilégier la diversité des silhouettes et éviter les
+répétitions trop visibles (groupes du même type, de même taille et de même
+orientation).
+
+Tenir compte :
+
+- De la pente du terrain : les arbres penchés vont sur les pentes et les bords
+de falaise ; un arbre droit ne va pas sur une pente trop forte.
+- Des chemins et zones de passage : aucun tronc ni branchage ne doit bloquer un
+chemin, un sentier ou un passage.
+- Des bâtiments et points d'intérêt : respecter leur approche et leur
+visibilité (temple, belvédère, portail, etc.).
+- Des espaces ouverts et des zones boisées : alterner prairies dégagées,
+lisières et bosquets plutôt que de répartir les arbres uniformément.
+- De la visibilité depuis les différentes positions du joueur : composer les
+vues depuis le point de départ, le long du chemin, depuis le belvédère et les
+points hauts, sans masquer les points d'intérêt.
+
+Un arbre ne doit jamais apparaître dans une position incohérente avec le
+relief (flottant, enfoncé, posé sur un rocher).
+
+Les rôles, fréquences et emplacements notés dans
+references/art_direction/vegetation/trees/README.md sont une indication de
+départ, pas un ordre immuable : les positions peuvent changer selon
+l'évolution du terrain de la carte, et diffèrent d'une carte à l'autre. Les
+rôles et les fréquences relatives restent la référence de direction
+artistique.
+
 ---
 
 ## 8. Performances

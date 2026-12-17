@@ -24,14 +24,42 @@ référence (si elle existe) et les rendus générés du modèle.
 | `ginkgo` | Environnement du temple, zones aménagées | ≈ 11,6 m | Livré |
 | `blossom_tree` | Quelques points remarquables, près du temple ou d'un chemin | ≈ 6,3 m | Livré |
 
-## Rôles, fréquences et lieux (référence pour les placements)
+## Rôles, fréquences et lieux (indication de départ)
 
-Rôles donnés par le développeur le 17 décembre 2026. Ce sont les règles de
-référence pour tout nouvel emplacement ou nouveau type d'arbre : les nombres
-ci-dessous sont la répartition actuelle et peuvent évoluer, mais chaque type
-garde son rôle et sa fréquence relative (du plus courant au plus rare).
+La répartition actuelle est une première intégration cohérente, pas une
+répartition définitive. Les emplacements ci-dessous valent pour la carte
+actuelle : ils peuvent changer selon l'évolution de son terrain, et diffèrent
+d'une carte à l'autre.
 
-| Type | Rôle (référence) | Fréquence | Où (répartition actuelle) | Nombre actuel |
+Les rôles et les fréquences relatives ont été donnés par le développeur le
+17 décembre 2026. Ils restent la référence de direction artistique : chaque
+type garde son rôle et sa fréquence relative (du plus courant au plus rare),
+mais les nombres et les positions exactes sont révisables.
+
+### Principes généraux de placement (toute carte)
+
+- Privilégier la diversité des silhouettes et éviter les répétitions trop
+  visibles : pas de groupe du même type, de même taille et de même
+  orientation, sauf volonté assumée (les ginkgos du temple).
+- Tenir compte de la pente du terrain : les arbres penchés (`cliff_pine`,
+  `weeping_willow`) vont sur les pentes et les bords de falaise ; un arbre
+  droit ne va pas sur une pente trop forte, un arbre penché ne va pas en
+  terrain plat.
+- Chemins et zones de passage : ne jamais bloquer le chemin, le sentier ou un
+  passage ; garder troncs et branches en retrait.
+- Bâtiments et points d'intérêt : respecter les abords, l'approche et la
+  visibilité (temple, belvédère, portail, etc.).
+- Espaces ouverts et zones boisées : alterner prairies dégagées, lisières et
+  bosquets ; ne pas répartir les arbres uniformément.
+- Visibilité depuis les positions du joueur : vérifier les vues depuis le point
+  de départ, le long du chemin, depuis le belvédère et les points hauts ; les
+  arbres cadrent la vue sans la masquer.
+- Cohérence avec le relief : pas d'arbre flottant, enfoncé ou posé sur un
+  rocher ; le pied du tronc suit le sol.
+
+### Rôles de référence et répartition actuelle
+
+| Type | Rôle (référence) | Fréquence | Emplacement actuel (indication) | Nombre actuel |
 | --- | --- | --- | --- | --- |
 | `basic_tree` | Feuillu courant, prairies et clairières | très courant | Entrée, carrefour, prairies de l'est, clairières des abords du temple | 22 |
 | `sparse_tree` | Zones ouvertes, transitions et lisières | courant | Lisières des bosquets de bambou, zones ouvertes et transitions | 16 |
@@ -45,7 +73,7 @@ garde son rôle et sa fréquence relative (du plus courant au plus rare).
 Total actuel : 84 arbres dans la vallée et 27 conifères d'arrière-plan en couronne
 sur les collines autour de la vallée.
 
-Principes de placement retenus :
+Règles appliquées à la carte actuelle :
 
 - Garder les troncs à distance du chemin (≥ 4 m du centre), du sentier
   (≥ 3 m), du belvédère, de la ligne de vue du belvédère vers le temple, du
@@ -62,8 +90,6 @@ Principes de placement retenus :
 - Les arbres de la couronne d'arrière-plan sont des `slender_conifer` ; ceux
   situés hors zone jouable n'ont pas de collisionneur (les murs de limite
   empêchent le joueur d'y aller).
-- Les pentes raides et les bords de falaise accueillent `slender_conifer` ou
-  `cliff_pine` ; les prairies et clairières plates accueillent `basic_tree`.
 
 Comparaison des 8 modèles finaux à la même échelle (rendus des GLB livrés) :
 `00_comparaison_finale.png`.
