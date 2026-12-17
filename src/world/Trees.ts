@@ -22,16 +22,22 @@ export interface TreeSpot {
   scale: number;
   /** Uses the loaded Blender model instead of the procedural variant when available. */
   model?: ModelKind;
+  /** Fixed yaw in radians (leaning trees); when omitted, the yaw comes from the shared RNG. */
+  yaw?: number;
 }
 
 /** Blender tree models loaded at boot. */
-type ModelKind = 'basic' | 'sparse' | 'slender' | 'ancient';
-const MODEL_KINDS: readonly ModelKind[] = ['basic', 'sparse', 'slender', 'ancient'];
+type ModelKind = 'basic' | 'sparse' | 'slender' | 'ancient' | 'willow' | 'cliffpine' | 'ginkgo' | 'blossom';
+const MODEL_KINDS: readonly ModelKind[] = ['basic', 'sparse', 'slender', 'ancient', 'willow', 'cliffpine', 'ginkgo', 'blossom'];
 const MODEL_GROUP_NAMES: Record<ModelKind, string> = {
   basic: 'Basic',
   sparse: 'Sparse',
   slender: 'SlenderConifer',
   ancient: 'AncientTree',
+  willow: 'WeepingWillow',
+  cliffpine: 'CliffPine',
+  ginkgo: 'GinkgoTree',
+  blossom: 'BlossomTree',
 };
 
 /** A model tree placed in the valley, ready to be instanced. */
@@ -103,6 +109,18 @@ export const TREE_SPOTS: readonly TreeSpot[] = [
   { x: -42, z: 4, variant: 5, scale: 1.0, model: 'slender' },
   { x: -14, z: -52, variant: 4, scale: 1.0, model: 'slender' },
   { x: 30, z: -52, variant: 1, scale: 1.0 },
+  // New tree types, appended so the yaw and scale sequence of the existing spots stays unchanged.
+  // Weeping willow: single landmark west of the path edge, leaning toward the path (fixed yaw).
+  { x: 5, z: -14, variant: 4, scale: 1.0, model: 'willow', yaw: Math.PI },
+  // Cliff pines on the east hillside, leaning downhill toward the south (fixed yaws).
+  { x: 34, z: 26, variant: 3, scale: 1.0, model: 'cliffpine', yaw: -1.22 },
+  { x: 32, z: -8, variant: 3, scale: 1.0, model: 'cliffpine', yaw: -1.97 },
+  // Golden ginkgos framing the temple approach, one on each side of the path.
+  { x: 10, z: -26, variant: 0, scale: 1.0, model: 'ginkgo' },
+  { x: -6, z: -27, variant: 0, scale: 1.0, model: 'ginkgo' },
+  // Flowering trees in the entrance meadow, east of the path.
+  { x: 12, z: 23, variant: 6, scale: 1.0, model: 'blossom' },
+  { x: 12, z: 12, variant: 6, scale: 1.0, model: 'blossom' },
 ];
 
 /** Vertical color gradient on a canopy: darker underneath, lighter on top. */
@@ -608,7 +626,8 @@ function createBackgroundForest(): THREE.Group {
  * Trees of the valley: seven silhouettes (three broadleaf, one pine, one wide tree,
  * one slim pale tree, one flowering tree) instanced per variant, plus a mixed distant
  * forest on the outer hills. Trunks inside the playable area have cylinder colliders.
- * Spots flagged `model: 'basic'`, `'sparse'`, `'slender'` or `'ancient'` use the loaded Blender tree when it is available.
+ * Spots flagged `model: 'basic'`, `'sparse'`, `'slender'`, `'ancient'`, `'willow'`,
+ * `'cliffpine'`, `'ginkgo'` or `'blossom'` use the loaded Blender tree when it is available.
  */
 export function createTrees(physics: Physics, models: WorldModels): THREE.Group {
   const group = new THREE.Group();
@@ -643,11 +662,26 @@ export function createTrees(physics: Physics, models: WorldModels): THREE.Group 
     sparse: models.sparseTree,
     slender: models.slenderConifer,
     ancient: models.ancientTree,
+    willow: models.weepingWillow,
+    cliffpine: models.cliffPine,
+    ginkgo: models.ginkgoTree,
+    blossom: models.blossomTree,
   };
-  const modelSpots: Record<ModelKind, ModelSpot[]> = { basic: [], sparse: [], slender: [], ancient: [] };
+  const modelSpots: Record<ModelKind, ModelSpot[]> = {
+    basic: [],
+    sparse: [],
+    slender: [],
+    ancient: [],
+    willow: [],
+    cliffpine: [],
+    ginkgo: [],
+    blossom: [],
+  };
 
   for (const spot of TREE_SPOTS) {
-    const yaw = rng.range(0, Math.PI * 2);
+    // Always draw the random yaw so fixed-yaw spots do not shift the sequence of later spots.
+    const randomYaw = rng.range(0, Math.PI * 2);
+    const yaw = spot.yaw ?? randomYaw;
     const modelTree = spot.model ? modelTrees[spot.model] : null;
     if (spot.model && modelTree) {
       // Root flare sinks slightly into the ground; size varies moderately, never stretched.

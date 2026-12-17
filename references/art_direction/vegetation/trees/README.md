@@ -19,6 +19,10 @@ référence (si elle existe) et les rendus générés du modèle.
 | `sparse_tree` | Feuillu irrégulier, plus épars et asymétrique, feuillage un peu plus clair/jaune | 7,24 m | Livré |
 | `slender_conifer` | Pin élancé à branches étagées, pentes et arrière-plans montagneux | ~9,6 m (aiguilles comprises) | Livré |
 | `ancient_tree` | Arbre ancien et tortueux, tronc noueux, écorce dédiée grise/claire | ~10,6 m | Livré |
+| `weeping_willow` | Saule pleureur penché, arbre-repère au bord du chemin | ≈ 9,7 m | Livré |
+| `cliff_pine` | Pin en balcon penché, flancs de colline | ≈ 7,6 m | Livré |
+| `ginkgo` | Ginkgo doré en colonne, approche du temple | ≈ 11,6 m | Livré |
+| `blossom_tree` | Arbre en fleurs (prunier sauvage), prairie d'entrée | ≈ 6,3 m | Livré |
 
 ## Contenu actuel
 
@@ -83,10 +87,56 @@ référence (si elle existe) et les rendus générés du modèle.
     2,5 m, pour que racines et mousse restent au sol), collisionneur élargi à
     1,05 m de rayon pour couvrir le pied évasé (jusqu'à ≈ 1,34 m au sol).
 
-## Esquisses de nouveaux types (en attente de choix)
+- `weeping_willow/renders/` :
+  - `01_azimuts.png` : modèle final, 4 azimuts.
+  - `02_gros_plans.png` : couronne en ombrelle, tronc penché, pied et racines,
+    rideau de feuilles retombantes.
+  - `03_echelle.png` : `basic_tree`, `ancient_tree` et le saule à caméra égale.
+  - Modèle : 6 281 triangles (écorce 2 115, cœurs 2 840, cartes 1 326), GLB
+    2,14 Mo, hauteur ≈ 9,7 m, envergure ≈ 9,3 m ; tronc penché vers l'est
+    (≈ 29°), couronne en ombrelle, rideaux de feuillage retombants, écorce
+    brun-gris à sillons + normal map, feuilles étroites vert jaune pâle ;
+    1 emplacement en jeu à (5, -14), penché vers le chemin (yaw fixe π),
+    collisionneur 0,85 m de rayon / 1,6 m de demi-hauteur.
+- `cliff_pine/renders/` :
+  - `01_azimuts.png` : modèle final, 4 azimuts.
+  - `02_gros_plans.png` : galettes de la couronne, tronc penché et racines,
+    aiguillées, branche morte et sommet.
+  - `03_echelle.png` : `basic_tree`, `ancient_tree` et le pin à caméra égale.
+  - Modèle : 6 243 triangles (écorce 2 229, cœurs 1 680, cartes 2 334), GLB
+    1,87 Mo, hauteur ≈ 7,6 m, envergure ≈ 10,3 m ; tronc penché, 11 bras
+    tendus portant des galettes plates étagées, branche morte au sommet,
+    écorce brun-rouge/gris en écailles + normal map, aiguilles vert sombre
+    bleuté ; 2 emplacements sur le flanc est ((34, 26) et (32, -8)), penchés
+    vers le bas de la pente (yaw fixe), collisionneur 0,85 m / 1,5 m.
+- `ginkgo/renders/` :
+  - `01_azimuts.png` : modèle final, 4 azimuts.
+  - `02_gros_plans.png` : couronne dorée, tronc et pied, feuilles en éventail,
+    sommet.
+  - `03_echelle.png` : `basic_tree`, `ancient_tree` et le ginkgo à caméra égale.
+  - Modèle : 8 101 triangles (écorce 3 465, cœurs 1 640, cartes 2 996), GLB
+    1,94 Mo, hauteur ≈ 11,6 m, envergure ≈ 4,9 m ; tronc droit, 27 branches
+    montantes en 8 étages, atlas de feuilles en éventail bilobées, écorce
+    gris-brun à fissures verticales + normal map ; 2 emplacements de part et
+    d'autre du chemin vers le temple ((10, -26) et (-6, -27)), collisionneur
+    0,60 m / 2,0 m.
+- `blossom_tree/renders/` :
+  - `01_azimuts.png` : modèle final, 4 azimuts.
+  - `02_gros_plans.png` : couronne en fleurs, tronc tordu et racines, fleurs
+    de près, rameaux nus et sommet.
+  - `03_echelle.png` : `basic_tree`, `ancient_tree` et l'arbre en fleurs à
+    caméra égale.
+  - Modèle : 3 695 triangles (écorce 1 799, cœurs 580, cartes 1 316), GLB
+    1,89 Mo, hauteur ≈ 6,3 m, envergure ≈ 7,0 m ; tronc sombre tordu, 6 branches
+    basses, 20 nuages de fleurs à 5 pétales rose pâle à blanc, pousses vert
+    tendre, 2 rameaux nus, écorce brun très foncé + normal map ; 2 emplacements
+    dans la prairie d'entrée ((12, 23) et (12, 12)), collisionneur 0,55 m / 1,4 m.
 
-Quatre types candidats proposés le 17 décembre 2026 pour accentuer la variété.
-Ce sont des esquisses : volumes seuls, couleurs plates, aucun modèle final.
+## Esquisses des nouveaux types (validées, modèles finaux livrés)
+
+Quatre types proposés le 17 décembre 2026 pour accentuer la variété, puis
+modélisés en modèles finaux (voir les dossiers ci-dessus).
+Les planches d'esquisse (volumes seuls, couleurs plates) sont conservées ici.
 
 - `esquisses/00_comparaison.png` : les 4 esquisses et `basic_tree` à la même
   échelle et dans la même orientation.
