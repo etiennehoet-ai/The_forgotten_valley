@@ -83,5 +83,27 @@ référence (si elle existe) et les rendus générés du modèle.
     2,5 m, pour que racines et mousse restent au sol), collisionneur élargi à
     1,05 m de rayon pour couvrir le pied évasé (jusqu'à ≈ 1,34 m au sol).
 
+## Esquisses de nouveaux types (en attente de choix)
+
+Quatre types candidats proposés le 17 décembre 2026 pour accentuer la variété.
+Ce sont des esquisses : volumes seuls, couleurs plates, aucun modèle final.
+
+- `esquisses/00_comparaison.png` : les 4 esquisses et `basic_tree` à la même
+  échelle et dans la même orientation.
+- `esquisses/01` et `02` : saule pleureur penché (tronc courbé vers l'est,
+  couronne en ombrelle, rideaux de feuillage retombants, vert jaune pâle).
+  Hauteur ≈ 9,5 m, envergure ≈ 9,2 m, penché d'environ 29°.
+- `esquisses/03` et `04` : pin en balcon (tronc penché, branches en bras tendu,
+  galettes de feuillage plates et étagées, vert foncé). Hauteur ≈ 7,4 m,
+  envergure ≈ 9,2 m.
+- `esquisses/05` et `06` : ginkgo doré (arbre en colonne, étages de coussins
+  jaune d'or du bas de la couronne au sommet). Hauteur ≈ 11,6 m, envergure ≈ 4,7 m.
+- `esquisses/07` et `08` : arbre en fleurs, prunier sauvage (petit tronc sombre
+  et tordu, branches basses en nuages rose pâle, quelques pousses vertes et
+  deux rameaux nus). Hauteur ≈ 6,2 m, envergure ≈ 6,5 m.
+
+Chaque paire contient la planche des 4 azimuts et la planche d'échelle
+(`basic_tree`, `ancient_tree` et l'esquisse à caméra égale).
+
 Les fichiers `.blend`, textures et `.glb` ne sont pas ici : ils vivent dans
 `art/blender/` et `public/assets/models/`.
