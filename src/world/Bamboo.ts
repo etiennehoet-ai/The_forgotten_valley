@@ -4,6 +4,7 @@ import type { Physics } from '../physics/Physics';
 import { smoothstep } from '../utils/math';
 import { createRandom } from '../utils/random';
 import { mergeParts, refreshInstances } from './meshUtils';
+import { createWindClock, createWindUniforms, injectWind, type WindUniforms } from './wind';
 import {
   distanceToPath,
   distanceToTemple,
@@ -106,26 +107,35 @@ function createLeafSprigGeometry(): THREE.BufferGeometry {
 const LEAF_NEAR_FADE_START = 1.5;
 const LEAF_NEAR_FADE_END = 4.0;
 
-/** Shrinks each leaf cluster smoothly to nothing as it gets close to the camera. */
-function fadeLeavesNearCamera(material: THREE.MeshStandardMaterial): void {
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.leafNearFadeStart = { value: LEAF_NEAR_FADE_START };
-    shader.uniforms.leafNearFadeEnd = { value: LEAF_NEAR_FADE_END };
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nuniform float leafNearFadeStart;\nuniform float leafNearFadeEnd;',
-      )
-      .replace(
-        '#include <begin_vertex>',
-        [
-          '#include <begin_vertex>',
-          'vec3 leafCenterView = (modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;',
-          'transformed *= smoothstep(leafNearFadeStart, leafNearFadeEnd, length(leafCenterView));',
-        ].join('\n'),
-      );
-  };
-  material.customProgramCacheKey = () => 'bamboo-leaves-near-fade';
+/** Longest leaf blade in metres: the wind bend reaches full strength at the blade tips. */
+const LEAF_BLADE_LENGTH = 0.55;
+const LEAF_FADE_GLSL = /* glsl */ `
+uniform float leafNearFadeStart;
+uniform float leafNearFadeEnd;
+`;
+/**
+ * Leaf clusters share the grass wind (see wind.ts). The bend grows with distance from the
+ * cluster attachment, so blade roots stay still and tips sway. The near-camera fade comes
+ * after the wind, so a cluster that fades out gets small as a whole instead of swaying.
+ */
+const LEAF_WIND_BEGIN_GLSL = /* glsl */ `
+#ifdef USE_INSTANCING
+  float windBend = clamp(length(transformed) / ${LEAF_BLADE_LENGTH.toFixed(2)}, 0.0, 1.0);
+  transformed.xz += windOffset(windBend, instanceMatrix[3].xyz, instanceMatrix[0].xyz, instanceMatrix[2].xyz);
+#endif
+vec3 leafCenterView = (modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+transformed *= smoothstep(leafNearFadeStart, leafNearFadeEnd, length(leafCenterView));
+`;
+
+/** Wind, then near-camera fade: used by the leaf material and by its shadow depth material. */
+function injectLeafShader(
+  shader: Parameters<NonNullable<THREE.Material['onBeforeCompile']>>[0],
+  wind: WindUniforms,
+  leafFade: { start: { value: number }; end: { value: number } },
+): void {
+  injectWind(shader, wind, LEAF_WIND_BEGIN_GLSL, LEAF_FADE_GLSL);
+  shader.uniforms.leafNearFadeStart = leafFade.start;
+  shader.uniforms.leafNearFadeEnd = leafFade.end;
 }
 
 /**
@@ -271,10 +281,25 @@ export function createBamboo(physics: Physics): THREE.Group {
     roughness: 0.9,
     side: THREE.DoubleSide,
   });
-  fadeLeavesNearCamera(leafMaterial);
+  const wind = createWindUniforms();
+  const leafFade = {
+    start: { value: LEAF_NEAR_FADE_START },
+    end: { value: LEAF_NEAR_FADE_END },
+  };
+  leafMaterial.onBeforeCompile = (shader) => injectLeafShader(shader, wind, leafFade);
+  leafMaterial.customProgramCacheKey = () => 'bamboo-leaves-wind';
+  // Shadows follow the swaying leaves: the depth pass runs the same wind vertex code.
+  const leafDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  leafDepthMaterial.onBeforeCompile = (shader) => injectLeafShader(shader, wind, leafFade);
+  leafDepthMaterial.customProgramCacheKey = () => 'bamboo-leaves-depth-wind';
   const leafMesh = new THREE.InstancedMesh(leafGeometry, leafMaterial, totalLeaves);
   leafMesh.name = 'BambooLeaves';
   leafMesh.castShadow = true;
+  leafMesh.customDepthMaterial = leafDepthMaterial;
+  const syncWindTime = createWindClock(wind);
+  leafMesh.onBeforeRender = syncWindTime;
+  // The shadow pass runs before the color pass: refresh the clock there too, so both agree.
+  leafMesh.onBeforeShadow = syncWindTime;
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();

@@ -142,6 +142,8 @@ export const CONFIG = {
       tufts: 3000,
       entranceTufts: 72,
       flowers: 420,
+      // Side-to-side sway of the 3D grass blades at the tip, in metres. 0 turns the wind off.
+      windStrength: 0.055,
     },
     mountains: {
       foothillCount: 16,

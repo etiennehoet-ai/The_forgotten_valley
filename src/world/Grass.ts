@@ -4,6 +4,7 @@ import { smoothstep, valueNoise2D } from '../utils/math';
 import { createRandom, type SeededRandom } from '../utils/random';
 import { bambooCoreFactor } from './Bamboo';
 import { mergeParts, paintGeometryColor, refreshInstances } from './meshUtils';
+import { createWindClock, createWindUniforms, injectWind } from './wind';
 import {
   distanceToPath,
   distanceToTrail,
@@ -14,38 +15,142 @@ import {
   terrainHeight,
 } from './terrainData';
 
-/** Small tuft made of a few bent triangle blades. */
+interface BladeRing {
+  count: number;
+  angleOffset: number;
+  /** Minimum and maximum of each value, in metres. */
+  root: readonly [number, number];
+  height: readonly [number, number];
+  lean: readonly [number, number];
+  halfWidth: readonly [number, number];
+}
+
+/** Outer ring: tall blades leaning out. Inner ring: short upright blades filling the core. */
+const TUFT_RINGS: readonly BladeRing[] = [
+  {
+    count: 20,
+    angleOffset: 0,
+    root: [0.03, 0.1],
+    height: [0.36, 0.66],
+    lean: [0.09, 0.3],
+    halfWidth: [0.012, 0.02],
+  },
+  {
+    count: 14,
+    angleOffset: 0.4,
+    root: [0.005, 0.05],
+    height: [0.2, 0.42],
+    lean: [0.015, 0.08],
+    halfWidth: [0.01, 0.016],
+  },
+];
+
+const BLADE_LEVELS = 3;
+/** Blade normal tilt away from vertical, toward the outside of the tuft. */
+const BLADE_NORMAL_TILT = 0.35;
+/** Raw linear vertex colours, multiplied by the instance tint set in writeTuft. */
+const TUFT_BASE_COLOR: readonly [number, number, number] = [0.45, 0.52, 0.42];
+const TUFT_TIP_COLOR: readonly [number, number, number] = [0.87, 0.9, 0.8];
+/** Blade roots start this far below the tuft origin, so the base stays buried on slopes. */
+const TUFT_BASE_SINK = 0.05;
+/** Half-distance between the terrain samples that give each tuft its slope. */
+const TUFT_SLOPE_SAMPLE = 0.45;
+const UP = new THREE.Vector3(0, 1, 0);
+
+// Wind sway: done in the vertex shader, so the GPU bends grass and flowers with no CPU work.
+// The wave is shared with bamboo leaves (see wind.ts), so every plant moves in one gust.
+const TUFT_WIND_BEGIN_GLSL = /* glsl */ `
+#ifdef USE_INSTANCING
+  // The bend grows with height above the buried root, so the base stays in the ground.
+  float windBend = clamp((transformed.y + ${TUFT_BASE_SINK}) * 1.6, 0.0, 1.0);
+  transformed.xz += windOffset(windBend, instanceMatrix[3].xyz, instanceMatrix[0].xyz, instanceMatrix[2].xyz);
+#endif
+`;
+/** Flower stems top out near 0.55 m: this factor reaches a full bend at the blossom. */
+const FLOWER_BEND_SCALE = 2.0;
+const FLOWER_WIND_BEGIN_GLSL = /* glsl */ `
+#ifdef USE_INSTANCING
+  // The bend grows from the stem root to the blossom, so the base stays in the ground.
+  float windBend = clamp(transformed.y * ${FLOWER_BEND_SCALE.toFixed(1)}, 0.0, 1.0);
+  transformed.xz += windOffset(windBend, instanceMatrix[3].xyz, instanceMatrix[0].xyz, instanceMatrix[2].xyz);
+#endif
+`;
+
+/**
+ * Tuft of real 3D blades: each blade is a tapered strip bent outward, arranged in two
+ * rings around the base, so the tuft keeps its volume from any view.
+ */
 function createTuftGeometry(): THREE.BufferGeometry {
   const rng = createRandom(2211);
-  const blades: THREE.BufferGeometry[] = [];
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const [baseR, baseG, baseB] = TUFT_BASE_COLOR;
+  const [tipR, tipG, tipB] = TUFT_TIP_COLOR;
 
-  for (let i = 0; i < 6; i++) {
-    const height = rng.range(0.28, 0.5);
-    const width = rng.range(0.05, 0.08);
-    const angle = rng.range(0, Math.PI * 2);
-    const bend = rng.range(0.08, 0.22);
-    const dx = Math.cos(angle);
-    const dz = Math.sin(angle);
-    const px = -dz;
-    const pz = dx;
+  for (const ring of TUFT_RINGS) {
+    for (let i = 0; i < ring.count; i++) {
+      const angle = (i / ring.count) * Math.PI * 2 + ring.angleOffset + rng.range(-0.28, 0.28);
+      const outwardX = Math.cos(angle);
+      const outwardZ = Math.sin(angle);
+      const root = rng.range(ring.root[0], ring.root[1]);
+      const height = rng.range(ring.height[0], ring.height[1]);
+      const lean = rng.range(ring.lean[0], ring.lean[1]);
+      const halfWidth = rng.range(ring.halfWidth[0], ring.halfWidth[1]);
+      const twist = rng.range(-0.45, 0.45);
+      const base = positions.length / 3;
+      const normalLength = Math.hypot(
+        outwardX * BLADE_NORMAL_TILT,
+        1,
+        outwardZ * BLADE_NORMAL_TILT,
+      );
+      const normalX = (outwardX * BLADE_NORMAL_TILT) / normalLength;
+      const normalY = 1 / normalLength;
+      const normalZ = (outwardZ * BLADE_NORMAL_TILT) / normalLength;
 
-    const blade = new THREE.BufferGeometry();
-    blade.setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute(
-        [
-          -px * width, 0, -pz * width,
-          px * width, 0, pz * width,
-          dx * bend, height, dz * bend,
-        ],
-        3,
-      ),
-    );
-    blade.computeVertexNormals();
-    blades.push(blade);
+      for (let l = 0; l < BLADE_LEVELS; l++) {
+        const t = l / (BLADE_LEVELS - 1);
+        const curve = t * t;
+        const radial = root + lean * curve;
+        const centerX = outwardX * radial;
+        const centerZ = outwardZ * radial;
+        // The blade drops slightly toward the tip while it widens the bend.
+        const y = height * (t - 0.14 * curve * t) - TUFT_BASE_SINK;
+        const width = halfWidth * (1 - 0.92 * t);
+        // Blade width turns around the vertical axis along its height.
+        const acrossAngle = angle + twist * t;
+        const acrossX = -Math.sin(acrossAngle);
+        const acrossZ = Math.cos(acrossAngle);
+
+        positions.push(
+          centerX - acrossX * width,
+          y,
+          centerZ - acrossZ * width,
+          centerX + acrossX * width,
+          y,
+          centerZ + acrossZ * width,
+        );
+        normals.push(normalX, normalY, normalZ, normalX, normalY, normalZ);
+        const r = baseR + (tipR - baseR) * t;
+        const g = baseG + (tipG - baseG) * t;
+        const b = baseB + (tipB - baseB) * t;
+        colors.push(r, g, b, r, g, b);
+      }
+
+      for (let l = 0; l < BLADE_LEVELS - 1; l++) {
+        const a = base + l * 2;
+        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
   }
 
-  return mergeParts(blades, 'Unable to build grass tuft geometry');
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  return geometry;
 }
 
 /** Small wildflower: three thin stems topped with tiny blossom heads. */
@@ -131,34 +236,59 @@ export function createGrass(): THREE.Group {
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
+  const surfaceNormal = new THREE.Vector3();
 
-  // Grass tufts.
+  // Grass tufts: real 3D blades, vertex-colour gradient tinted per instance.
+  // Lambert (diffuse only) is enough for blades and much cheaper per pixel.
   const tuftRng = createRandom(6421);
-  const tuftMaterial = new THREE.MeshStandardMaterial({
+  const tuftMaterial = new THREE.MeshLambertMaterial({
     color: 0xffffff,
-    roughness: 0.95,
+    vertexColors: true,
     side: THREE.DoubleSide,
   });
+  const wind = createWindUniforms();
+  // Keep the blade normal pointing up on both faces: remove the line where Three's
+  // Lambert shader flips normals on back faces (`normal_fragment_begin` chunk).
+  // Wind uniforms are injected in the vertex stage (see wind.ts).
+  // Re-check these patches if Three is upgraded.
+  tuftMaterial.onBeforeCompile = (shader) => {
+    injectWind(shader, wind, TUFT_WIND_BEGIN_GLSL);
+    shader.fragmentShader = shader.fragmentShader.replace('normal *= faceDirection;', '');
+  };
+  tuftMaterial.customProgramCacheKey = () => 'grass-tuft-blades';
   const tuftMesh = new THREE.InstancedMesh(createTuftGeometry(), tuftMaterial, tufts + entranceTufts);
   tuftMesh.name = 'GrassTufts';
+  // One uniform write per frame; the vertex shader does the rest.
+  const syncWindTime = createWindClock(wind);
+  tuftMesh.onBeforeRender = syncWindTime;
 
-  /** Writes one tuft: random size, yaw and dry or green tint from the meadow patch. */
+  /** Writes one tuft: tilted with the ground slope, random size, yaw and tint from the meadow patch. */
   const writeTuft = (index: number, x: number, y: number, z: number, patch: number, rng: SeededRandom): void => {
+    const slopeX =
+      (terrainHeight(x + TUFT_SLOPE_SAMPLE, z) - terrainHeight(x - TUFT_SLOPE_SAMPLE, z)) /
+      (2 * TUFT_SLOPE_SAMPLE);
+    const slopeZ =
+      (terrainHeight(x, z + TUFT_SLOPE_SAMPLE) - terrainHeight(x, z - TUFT_SLOPE_SAMPLE)) /
+      (2 * TUFT_SLOPE_SAMPLE);
+    surfaceNormal.set(-slopeX, 1, -slopeZ).normalize();
+
     const tall = smoothstep(0.5, 0.8, patch);
     const scale = rng.range(0.75, 1.25) * (0.85 + 0.55 * tall);
     dummy.position.set(x, y, z);
-    dummy.rotation.set(0, rng.range(0, Math.PI * 2), 0);
+    dummy.quaternion.setFromUnitVectors(UP, surfaceNormal);
+    dummy.rotateY(rng.range(0, Math.PI * 2));
     dummy.scale.set(scale, scale * rng.range(0.85, 1.25), scale);
     dummy.updateMatrix();
     tuftMesh.setMatrixAt(index, dummy.matrix);
 
+    // Linear-space HSL (Three's working colour space), tuned with the vertex gradient above.
     const dry = valueNoise2D(x * 0.2 - 6.1, z * 0.2 + 2.4);
     if (dry > 0.58) {
-      color.setHSL(rng.range(0.13, 0.2), rng.range(0.32, 0.46), rng.range(0.36, 0.5));
+      color.setHSL(rng.range(0.13, 0.2), rng.range(0.42, 0.56), rng.range(0.27, 0.38));
     } else if (patch < 0.45) {
-      color.setHSL(rng.range(0.22, 0.3), rng.range(0.36, 0.5), rng.range(0.24, 0.34));
+      color.setHSL(rng.range(0.22, 0.3), rng.range(0.46, 0.6), rng.range(0.17, 0.25));
     } else {
-      color.setHSL(rng.range(0.19, 0.28), rng.range(0.36, 0.52), rng.range(0.28, 0.44));
+      color.setHSL(rng.range(0.19, 0.28), rng.range(0.46, 0.62), rng.range(0.21, 0.33));
     }
     tuftMesh.setColorAt(index, color);
   };
@@ -209,8 +339,14 @@ export function createGrass(): THREE.Group {
     vertexColors: true,
     roughness: 0.9,
   });
+  // Same wind as the grass, with the same uniform objects, so both move in one wave.
+  flowerMaterial.onBeforeCompile = (shader) => {
+    injectWind(shader, wind, FLOWER_WIND_BEGIN_GLSL);
+  };
+  flowerMaterial.customProgramCacheKey = () => 'wildflower-wind';
   const flowerMesh = new THREE.InstancedMesh(createFlowerGeometry(), flowerMaterial, flowers);
   flowerMesh.name = 'GrassFlowers';
+  flowerMesh.onBeforeRender = syncWindTime;
   const palette: readonly (readonly [number, number, number])[] = [
     [0.96, 0.95, 0.9],
     [1.0, 0.9, 0.45],
