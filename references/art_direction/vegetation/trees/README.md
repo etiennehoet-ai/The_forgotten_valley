@@ -24,6 +24,9 @@ référence (si elle existe) et les rendus générés du modèle.
 | `ginkgo` | Ginkgo doré en colonne, approche du temple | ≈ 11,6 m | Livré |
 | `blossom_tree` | Arbre en fleurs (prunier sauvage), prairie du carrefour et départ du chemin | ≈ 6,3 m | Livré |
 
+Comparaison des 8 modèles finaux à la même échelle (rendus des GLB livrés) :
+`00_comparaison_finale.png`.
+
 ## Contenu actuel
 
 - `basic_tree/renders/` : planches avant/après du premier arbre (01 à 09).
