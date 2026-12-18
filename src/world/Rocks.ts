@@ -8,6 +8,7 @@ import { refreshInstances } from './meshUtils';
 import { attachRockMaterial } from './rockMaterial';
 import { addTerrainContact } from './terrainMask';
 import {
+  distanceToPath,
   distanceToTemple,
   distanceToTrail,
   distanceToViewpoint,
@@ -127,6 +128,24 @@ const ROCK_SHAPES: readonly RockShape[] = [
   createRockShape(17.9, 0.95, 0.9, 1.05, 6),
 ];
 
+/** Pushes a point back onto the cutting planes so the rock gets flat broken faces. */
+function cutByPlanes(
+  x: number,
+  y: number,
+  z: number,
+  planes: readonly RockPlane[],
+): [number, number, number] {
+  for (const plane of planes) {
+    const over = x * plane.x + y * plane.y + z * plane.z - plane.d;
+    if (over > 0) {
+      x -= plane.x * over;
+      y -= plane.y * over;
+      z -= plane.z * over;
+    }
+  }
+  return [x, y, z];
+}
+
 /** Deforms a point of the unit sphere into the rock shape. */
 function shapeRockPoint(x: number, y: number, z: number, shape: RockShape): [number, number, number] {
   const { seed } = shape;
@@ -144,14 +163,7 @@ function shapeRockPoint(x: number, y: number, z: number, shape: RockShape): [num
   pz *= band;
 
   // Broken faces: points beyond a cutting plane are pushed back onto it.
-  for (const plane of shape.planes) {
-    const over = px * plane.x + py * plane.y + pz * plane.z - plane.d;
-    if (over > 0) {
-      px -= plane.x * over;
-      py -= plane.y * over;
-      pz -= plane.z * over;
-    }
-  }
+  [px, py, pz] = cutByPlanes(px, py, pz, shape.planes);
 
   // Flat bottom: the rock sits in the ground without a round belly.
   if (py < -0.5) py = -0.5 + (py + 0.5) * 0.2;
@@ -186,19 +198,67 @@ function createRockVariant(shape: RockShape): RockVariant {
   return { geometry, points };
 }
 
-/** Small stone shape: a lightly deformed icosphere with soft edges. */
-function createPebbleGeometry(): THREE.BufferGeometry {
+interface PebbleShape {
+  seed: number;
+  /** Vertical squash of the stone. */
+  flatten: number;
+  planes: readonly RockPlane[];
+}
+
+/** Builds a pebble shape and normalizes its cutting planes, so the data stays simple to edit. */
+function pebbleShape(seed: number, flatten: number, planes: readonly RockPlane[]): PebbleShape {
+  return {
+    seed,
+    flatten,
+    planes: planes.map((plane) => {
+      const length = Math.hypot(plane.x, plane.y, plane.z);
+      return { x: plane.x / length, y: plane.y / length, z: plane.z / length, d: plane.d };
+    }),
+  };
+}
+
+/** Three small stone silhouettes: rounded river stone, flat slab and angular chunk. */
+const PEBBLE_SHAPES: readonly PebbleShape[] = [
+  pebbleShape(4.4, 0.72, []),
+  pebbleShape(11.2, 0.48, [
+    { x: 0.12, y: 0.98, z: 0.15, d: 0.52 },
+    { x: -0.2, y: -0.95, z: 0.24, d: 0.5 },
+  ]),
+  pebbleShape(23.7, 0.86, [
+    { x: 0.66, y: 0.3, z: 0.69, d: 0.6 },
+    { x: -0.58, y: 0.38, z: 0.72, d: 0.58 },
+    { x: 0.18, y: -0.48, z: -0.86, d: 0.62 },
+  ]),
+];
+
+/** Small stone shape: a lumpy base, optional flat cuts and soft edges. */
+function createPebbleGeometry(shape: PebbleShape): THREE.BufferGeometry {
   const geometry = new THREE.IcosahedronGeometry(1, 1);
   const position = geometry.attributes.position;
   for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i);
-    const y = position.getY(i);
-    const z = position.getZ(i);
-    const factor = 0.82 + 0.3 * valueNoise2D(x * 2.1 + 4.4, z * 2.1 + y * 1.3);
-    position.setXYZ(i, x * factor, y * factor * 0.8, z * factor);
+    let x = position.getX(i);
+    let y = position.getY(i);
+    let z = position.getZ(i);
+    const factor =
+      0.82 + 0.3 * valueNoise2D(x * 2.1 + shape.seed, z * 2.1 + y * 1.3 + shape.seed * 0.5);
+    x *= factor;
+    y *= factor * shape.flatten;
+    z *= factor;
+    [x, y, z] = cutByPlanes(x, y, z, shape.planes);
+    position.setXYZ(i, x, y, z);
   }
-  toCreasedNormals(geometry, 0.9);
+  toCreasedNormals(geometry, 0.75);
   return geometry;
+}
+
+const TERRAIN_NORMAL_STEP = 0.25;
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** Terrain normal from height samples, used to seat pebbles on slopes. */
+function terrainNormal(x: number, z: number, out: THREE.Vector3): THREE.Vector3 {
+  const dx = terrainHeight(x + TERRAIN_NORMAL_STEP, z) - terrainHeight(x - TERRAIN_NORMAL_STEP, z);
+  const dz = terrainHeight(x, z + TERRAIN_NORMAL_STEP) - terrainHeight(x, z - TERRAIN_NORMAL_STEP);
+  return out.set(-dx, 2 * TERRAIN_NORMAL_STEP, -dz).normalize();
 }
 
 /** Height difference around a rock footprint, used to avoid steep slopes where rocks look like they float. */
@@ -339,38 +399,49 @@ export function createRocks(physics: Physics): THREE.Group {
   const specs = buildSpecs();
   const rockMeshes: THREE.Mesh[] = [];
 
-  // Small stones scattered around rock bases.
-  const pebbleGeometry = createPebbleGeometry();
-  const pebbleMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.95,
-  });
-  const maxPebbles = specs.length * 5;
-  const pebbles = new THREE.InstancedMesh(pebbleGeometry, pebbleMaterial, maxPebbles);
-  pebbles.name = 'RockPebbles';
-  pebbles.receiveShadow = true;
-
+  // Small stones around rock bases: clusters of touching stones plus a few isolated ones.
+  const pebblePlacements: { matrix: THREE.Matrix4; color: THREE.Color }[][] = PEBBLE_SHAPES.map(
+    () => [],
+  );
   const pebbleRng = createRandom(3391);
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
-  let pebbleIndex = 0;
+  const normal = new THREE.Vector3();
+  const yawQuat = new THREE.Quaternion();
+  const tiltQuat = new THREE.Quaternion();
+  const tiltEuler = new THREE.Euler();
+  const { halfWidth } = CONFIG.world.path;
+  const trailHalfWidth = CONFIG.world.trail.halfWidth;
+
   const addPebble = (x: number, z: number, size: number): void => {
-    if (pebbleIndex >= maxPebbles || !isInsideBounds(x, z, 1)) return;
-    const scaleX = size * pebbleRng.range(0.8, 1.25);
-    const scaleY = size * pebbleRng.range(0.55, 0.85);
-    const scaleZ = size * pebbleRng.range(0.8, 1.25);
-    dummy.position.set(x, terrainHeight(x, z) + scaleY * 0.3, z);
-    dummy.rotation.set(
-      pebbleRng.range(-0.2, 0.2),
-      pebbleRng.range(0, Math.PI * 2),
-      pebbleRng.range(-0.2, 0.2),
-    );
+    if (!isInsideBounds(x, z, 1)) return;
+    // Keep stones off the flagstones and the trail.
+    if (distanceToPath(x, z) < halfWidth + 0.15) return;
+    if (distanceToTrail(x, z) < trailHalfWidth + 0.15) return;
+    const shape = pebbleRng.int(0, PEBBLE_SHAPES.length - 1);
+    const scaleX = size * pebbleRng.range(0.85, 1.3);
+    const scaleY = size * pebbleRng.range(0.5, 0.8);
+    const scaleZ = size * pebbleRng.range(0.85, 1.3);
+    // Seat the stone on the slope: align its up axis with the terrain normal, then yaw and tilt a little.
+    terrainNormal(x, z, normal);
+    dummy.quaternion.setFromUnitVectors(UP, normal);
+    yawQuat.setFromAxisAngle(UP, pebbleRng.range(0, Math.PI * 2));
+    dummy.quaternion.multiply(yawQuat);
+    tiltEuler.set(pebbleRng.range(-0.16, 0.16), 0, pebbleRng.range(-0.16, 0.16));
+    tiltQuat.setFromEuler(tiltEuler);
+    dummy.quaternion.multiply(tiltQuat);
+    // Some stones sit half buried, others show more of their top.
+    dummy.position.set(x, terrainHeight(x, z) + scaleY * pebbleRng.range(-0.05, 0.3), z);
     dummy.scale.set(scaleX, scaleY, scaleZ);
     dummy.updateMatrix();
-    pebbles.setMatrixAt(pebbleIndex, dummy.matrix);
-    color.setHSL(pebbleRng.range(0.08, 0.14), pebbleRng.range(0.04, 0.1), pebbleRng.range(0.34, 0.52));
-    pebbles.setColorAt(pebbleIndex, color);
-    pebbleIndex++;
+    // Warm gray, brown and olive stones; about one in five is mossy.
+    if (pebbleRng.next() < 0.2) {
+      color.setHSL(pebbleRng.range(0.2, 0.28), pebbleRng.range(0.25, 0.4), pebbleRng.range(0.4, 0.58));
+    } else {
+      color.setHSL(pebbleRng.range(0.07, 0.14), pebbleRng.range(0.08, 0.22), pebbleRng.range(0.5, 0.82));
+    }
+    pebblePlacements[shape].push({ matrix: dummy.matrix.clone(), color: color.clone() });
+    addTerrainContact(x, z, size * 1.4 + 0.14);
   };
 
   for (const spec of specs) {
@@ -404,23 +475,56 @@ export function createRocks(physics: Physics): THREE.Group {
       );
     }
 
-    // A few small stones around the rock base.
-    const pebbleCount = pebbleRng.int(3, 5);
-    for (let i = 0; i < pebbleCount; i++) {
+    // Small stones around the rock base: one or two clusters, plus a few isolated ones.
+    const baseRadius = Math.max(spec.scaleX, spec.scaleZ);
+    const clusterCount = pebbleRng.int(1, 2);
+    for (let cluster = 0; cluster < clusterCount; cluster++) {
       const angle = pebbleRng.range(0, Math.PI * 2);
-      const distance = spec.scaleX * pebbleRng.range(0.75, 1.45);
+      const distance = baseRadius * pebbleRng.range(0.85, 1.35) + 0.1;
+      const cx = spec.x + Math.cos(angle) * distance;
+      const cz = spec.z + Math.sin(angle) * distance;
+      const members = pebbleRng.int(2, 4);
+      for (let i = 0; i < members; i++) {
+        const spread = i === 0 ? 0 : pebbleRng.range(0.12, 0.42);
+        const memberAngle = pebbleRng.range(0, Math.PI * 2);
+        const size = i === 0 ? pebbleRng.range(0.16, 0.32) : pebbleRng.range(0.08, 0.22);
+        addPebble(cx + Math.cos(memberAngle) * spread, cz + Math.sin(memberAngle) * spread, size);
+      }
+    }
+    const isolated = pebbleRng.int(0, 2);
+    for (let i = 0; i < isolated; i++) {
+      const angle = pebbleRng.range(0, Math.PI * 2);
+      const distance = baseRadius * pebbleRng.range(0.8, 1.5);
       addPebble(
         spec.x + Math.cos(angle) * distance,
         spec.z + Math.sin(angle) * distance,
-        pebbleRng.range(0.12, 0.3),
+        pebbleRng.range(0.1, 0.28),
       );
     }
   }
 
-  pebbles.count = pebbleIndex;
-  refreshInstances(pebbles);
-  group.add(pebbles);
+  // One instanced mesh per stone silhouette, sharing the textured rock material.
+  const pebbleMeshes: THREE.InstancedMesh[] = [];
+  PEBBLE_SHAPES.forEach((shape, shapeIndex) => {
+    const list = pebblePlacements[shapeIndex];
+    if (list.length === 0) return;
+    const mesh = new THREE.InstancedMesh(createPebbleGeometry(shape), fallbackMaterial, list.length);
+    mesh.name = `RockPebbles${shapeIndex}`;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    // The rock material is shared: pebbles use a neutral tint and their own instance colors.
+    mesh.onBeforeRender = () => {
+      rockTint.value.setRGB(1, 1, 1);
+    };
+    list.forEach((pebble, i) => {
+      mesh.setMatrixAt(i, pebble.matrix);
+      mesh.setColorAt(i, pebble.color);
+    });
+    refreshInstances(mesh);
+    pebbleMeshes.push(mesh);
+  });
+  group.add(...pebbleMeshes);
 
-  attachRockMaterial(rockMeshes, fallbackMaterial, rockTint);
+  attachRockMaterial([...rockMeshes, ...pebbleMeshes], fallbackMaterial, rockTint);
   return group;
 }

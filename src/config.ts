@@ -137,6 +137,7 @@ export const CONFIG = {
       normalStrength: 1.0,
       aoStrength: 0.5,
       mossStrength: 0.55,
+      lichenStrength: 0.7,
       roughness: 0.95,
     },
     bamboo: {
