@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "shot": "node tools/shot.mjs",
+    "fps": "node tools/fps.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
