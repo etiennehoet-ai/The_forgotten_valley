@@ -57,7 +57,7 @@ async function getPageTarget(port) {
  * Launches headless Chrome with a temporary profile and returns a small DevTools session.
  * logs collects console messages ("[type] text") and uncaught exceptions ("[exception] text").
  */
-export async function launchChrome({ width = 1280, height = 720 } = {}) {
+export async function launchChrome({ width, height }) {
   if (typeof WebSocket === 'undefined') {
     throw new Error('Node 22 or newer is required (global WebSocket is missing).');
   }

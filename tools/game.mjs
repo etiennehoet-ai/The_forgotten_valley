@@ -1,5 +1,7 @@
 import { sleep } from './cdp.mjs';
 
+export const DEFAULT_URL = 'http://127.0.0.1:5173/';
+
 /** Order of the T key cycle in terrainMaterial.ts. */
 export const TERRAIN_CYCLE = ['old', 'zone', 'new'];
 
@@ -66,17 +68,18 @@ export async function setTerrainMode(session, target) {
     throw new Error(`Unknown terrain mode "${target}". Use: ${TERRAIN_CYCLE.join(', ')}.`);
   }
   for (let press = 0; press <= TERRAIN_CYCLE.length; press++) {
-    if (currentTerrainMode(session) === target) {
+    const current = currentTerrainMode(session);
+    if (current === target) {
       await sleep(250);
       return;
     }
-    const logCount = session.logs.length;
     await session.evaluate(`(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyT' }));
       return true;
     })()`);
     const deadline = Date.now() + 2000;
-    while (Date.now() < deadline && session.logs.length === logCount) {
+    // Wait for the terrain mode log of this press, not for any console message.
+    while (Date.now() < deadline && currentTerrainMode(session) === current) {
       await sleep(50);
     }
   }

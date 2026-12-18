@@ -4,7 +4,8 @@
  * Run against the dev server: npm run dev, then npm run fps -- [options].
  */
 import { launchChrome, reportErrors, sleep } from './cdp.mjs';
-import { TERRAIN_CYCLE, openGame, setTerrainMode, setView } from './game.mjs';
+import { intOption, parseArgs, run } from './cli.mjs';
+import { DEFAULT_URL, TERRAIN_CYCLE, openGame, setTerrainMode, setView } from './game.mjs';
 import { DEFAULT_FPS_VIEWS, resolveViews, viewListLines } from './views.mjs';
 
 const USAGE = `Measure GPU frame time per terrain material mode (T key comparison).
@@ -12,7 +13,7 @@ const USAGE = `Measure GPU frame time per terrain material mode (T key compariso
 Usage: node tools/fps.mjs [options]
 
 Options:
-  --url <url>        Dev server URL (default http://127.0.0.1:5173/)
+  --url <url>        Dev server URL (default ${DEFAULT_URL})
   --views <list>     Comma list or "all" (default ${DEFAULT_FPS_VIEWS.join(',')})
   --modes <list>     Terrain modes to compare (default new,old); allowed: ${TERRAIN_CYCLE.join(', ')}
   --rounds <n>       Alternating rounds (default 5)
@@ -25,23 +26,6 @@ Options:
 Method: pauses the game loop, renders the scene and reads one pixel back so the call
 waits for the GPU. Game logic is excluded. Each measurement keeps the median frame time.
 Rounds alternate the modes to average out GPU clock drift.`;
-
-function parseArgs(argv) {
-  const options = {};
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (!arg.startsWith('--')) throw new Error(`Unexpected argument: ${arg}`);
-    const key = arg.slice(2);
-    if (key === 'help' || key === 'list') {
-      options[key] = true;
-      continue;
-    }
-    const value = argv[++i];
-    if (value === undefined) throw new Error(`Missing value for ${arg}`);
-    options[key] = value;
-  }
-  return options;
-}
 
 function median(sorted) {
   return sorted[Math.floor(sorted.length / 2)];
@@ -83,11 +67,11 @@ async function main() {
     return;
   }
 
-  const url = options.url ?? 'http://127.0.0.1:5173/';
-  const width = Number(options.width ?? 1920);
-  const height = Number(options.height ?? 1080);
-  const rounds = Number(options.rounds ?? 5);
-  const frames = Number(options.frames ?? 50);
+  const url = options.url ?? DEFAULT_URL;
+  const width = intOption(options, 'width', 1920);
+  const height = intOption(options, 'height', 1080);
+  const rounds = intOption(options, 'rounds', 5);
+  const frames = intOption(options, 'frames', 50);
   const views = resolveViews(options.views ?? DEFAULT_FPS_VIEWS.join(','));
   const modes = (options.modes ?? 'new,old').split(',').map((mode) => mode.trim()).filter(Boolean);
   for (const mode of modes) {
@@ -145,9 +129,12 @@ async function main() {
         const list = [...samples.get(`${mode}|${view.name}`)].sort((a, b) => a - b);
         return median(list);
       });
-      const cells = modes.map((mode, index) => `${medians[index].toFixed(2)} ms`.padEnd(11)).join('');
-      const delta = modes.length > 1 ? `${(medians[0] - medians[1] >= 0 ? '+' : '')}${(medians[0] - medians[1]).toFixed(2)} ms` : '';
-      console.log(`${view.name.padEnd(10)}${cells}${delta}`);
+      let cells = modes.map((mode, index) => `${medians[index].toFixed(2)} ms`.padEnd(11)).join('');
+      if (modes.length > 1) {
+        const delta = medians[0] - medians[1];
+        cells += `${delta >= 0 ? '+' : ''}${delta.toFixed(2)} ms`;
+      }
+      console.log(`${view.name.padEnd(10)}${cells}`);
     }
   } finally {
     await session.close();
@@ -155,7 +142,4 @@ async function main() {
   if (reportErrors(session.logs)) process.exitCode = 1;
 }
 
-main().catch((error) => {
-  console.error(error.message ?? error);
-  process.exit(1);
-});
+run(main);

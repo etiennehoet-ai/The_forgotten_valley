@@ -7,7 +7,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launchChrome, reportErrors, sleep } from './cdp.mjs';
-import { TERRAIN_CYCLE, openGame, setView } from './game.mjs';
+import { intOption, parseArgs, run } from './cli.mjs';
+import { DEFAULT_URL, TERRAIN_CYCLE, openGame, setView } from './game.mjs';
 import { DEFAULT_SHOT_VIEWS, resolveViews, viewListLines } from './views.mjs';
 
 const USAGE = `Capture headless screenshots of named views.
@@ -15,7 +16,7 @@ const USAGE = `Capture headless screenshots of named views.
 Usage: node tools/shot.mjs [options]
 
 Options:
-  --url <url>        Dev server URL (default http://127.0.0.1:5173/)
+  --url <url>        Dev server URL (default ${DEFAULT_URL})
   --out <dir>        Output folder (default <temp>/tfv-shots)
   --views <list>     Comma list or "all" (default ${DEFAULT_SHOT_VIEWS.join(',')})
   --mode <mode>      Terrain material: ${TERRAIN_CYCLE.join(', ')} (default new)
@@ -25,23 +26,6 @@ Options:
   --crop <x,y,w,h>   Capture only this rectangle in pixels (default full view)
   --list             List view names and exit
   --help             Show this help`;
-
-function parseArgs(argv) {
-  const options = {};
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (!arg.startsWith('--')) throw new Error(`Unexpected argument: ${arg}`);
-    const key = arg.slice(2);
-    if (key === 'help' || key === 'list') {
-      options[key] = true;
-      continue;
-    }
-    const value = argv[++i];
-    if (value === undefined) throw new Error(`Missing value for ${arg}`);
-    options[key] = value;
-  }
-  return options;
-}
 
 /** Parses "x,y,width,height" in pixels. */
 function parseCrop(value) {
@@ -81,7 +65,7 @@ async function main() {
     return;
   }
 
-  const url = new URL(options.url ?? 'http://127.0.0.1:5173/');
+  const url = new URL(options.url ?? DEFAULT_URL);
   if (options.mode !== undefined) {
     if (!TERRAIN_CYCLE.includes(options.mode)) {
       throw new Error(`Unknown terrain mode "${options.mode}". Use: ${TERRAIN_CYCLE.join(', ')}.`);
@@ -89,9 +73,9 @@ async function main() {
     url.searchParams.set('terrain', options.mode);
   }
   const outDir = options.out ?? join(tmpdir(), 'tfv-shots');
-  const width = Number(options.width ?? 1280);
-  const height = Number(options.height ?? 720);
-  const quality = Number(options.quality ?? 82);
+  const width = intOption(options, 'width', 1280);
+  const height = intOption(options, 'height', 720);
+  const quality = intOption(options, 'quality', 82, 100);
   const views = resolveViews(options.views ?? DEFAULT_SHOT_VIEWS.join(','));
   let crop = options.crop !== undefined ? parseCrop(options.crop) : null;
   mkdirSync(outDir, { recursive: true });
@@ -124,7 +108,4 @@ async function main() {
   if (reportErrors(session.logs)) process.exitCode = 1;
 }
 
-main().catch((error) => {
-  console.error(error.message ?? error);
-  process.exit(1);
-});
+run(main);
