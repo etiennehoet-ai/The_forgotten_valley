@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
+import { lerp } from '../utils/math';
 
 export interface Lighting {
   group: THREE.Group;
   sun: THREE.DirectionalLight;
   /** Moves the sun and its shadow area with the player. */
   update(focus: THREE.Vector3): void;
+  /** Applies the cloud-passage visibility: 0 = cloud in front of the sun, 1 = full sun. */
+  setSunVisibility(visibility: number): void;
 }
 
 /**
@@ -38,6 +41,7 @@ export function createLighting(): Lighting {
   group.add(sun, sun.target);
 
   const offset = new THREE.Vector3(...sunConfig.offset);
+  const passages = CONFIG.world.sky.passages;
 
   return {
     group,
@@ -46,6 +50,10 @@ export function createLighting(): Lighting {
       sun.target.position.copy(focus);
       sun.position.copy(focus).add(offset);
       sun.target.updateMatrixWorld();
+    },
+    setSunVisibility(visibility: number): void {
+      sun.intensity = sunConfig.intensity * lerp(passages.sunMin, 1, visibility);
+      skyLight.intensity = hemisphere.intensity * lerp(passages.hemisphereMin, 1, visibility);
     },
   };
 }

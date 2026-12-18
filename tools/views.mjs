@@ -14,6 +14,8 @@ export const VIEWS = {
   cliff: { label: 'falaises lointaines', position: [2, 2.4, 14], lookAt: [-16, 9, -45] },
   mountains: { label: 'montagnes (vue haute)', position: [0, 28, -10], lookAt: [2, 42, -160] },
   flowers: { label: 'fleurs, gros plan', position: [3.0, 1.5, 14.4], lookAt: [4.6, 0.35, 11.6] },
+  sky: { label: 'ciel vers le soleil', position: [-4, 2.4, 28], lookAt: [16.7, 33.4, 42.5] },
+  clouds: { label: 'ciel et nuages', position: [0, 2.6, 20], lookAt: [4, 16, -25] },
 };
 
 export const DEFAULT_SHOT_VIEWS = ['spawn', 'ground', 'overview'];

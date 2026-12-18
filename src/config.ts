@@ -181,11 +181,77 @@ export const CONFIG = {
       near: 45,
       far: 220,
     },
+    // Horizontal wind direction (x, z), shared by the plants (wind.ts) and the clouds.
+    wind: { direction: [0.85, 0.53] },
     sky: {
       radius: 420,
-      topColor: 0x5d90c4,
-      horizonColor: 0xe3ebe6,
+      topColor: 0x3f76b5,
+      midColor: 0x9dc0de,
+      horizonColor: 0xeaf0e8,
       bottomColor: 0xc5d2cd,
+      // Gradient thresholds along d.y (sine of the elevation): horizon to mid color between
+      // toMid[0] and toMid[1], mid to top color between toTop[0] and toTop[1], bottom color
+      // below bottomEnd.
+      gradient: { toMid: [0.02, 0.28], toTop: [0.18, 0.85], bottomEnd: -0.22 },
+      // Sun disc and halo, placed along CONFIG.lighting.sun.offset. discEdge is the softness of
+      // the disc edge (cosine units around discSize); cloudFade is how much the cloud mask in
+      // front of the sun hides the halo, the horizon glow and the disc (0 = not hidden,
+      // 1 = fully hidden).
+      sun: {
+        color: 0xfff3d4,
+        discSize: 0.9992,
+        discEdge: 0.0003,
+        discStrength: 1.6,
+        haloStrength: 0.9,
+        // Halo = sum of sunDot^powers[i] * weights[i] around the sun direction.
+        halo: { powers: [4, 24, 120], weights: [0.22, 0.5, 0.55] },
+        // Warm glow on the sun side below height (d.y): sunDot^power.
+        glow: { power: 2, height: 0.35 },
+        cloudFade: { halo: 0.75, glow: 0.4, disc: 0.85 },
+      },
+      // Fine high clouds drifting along world.wind.direction: coverage 0..1 (higher = more sky
+      // covered), edge is the softness of the cloud border, stretch elongates clouds along the
+      // wind and speed is in cloud-plane units per second. detailSpeed multiplies the cloud
+      // speed for the detail layer (detailWeights are the weights of its two octaves). Clouds
+      // fade into the horizon haze between horizonFade[0] and horizonFade[1] (d.y is the sine
+      // of the elevation). plane.offset lifts the cloud layer above the horizon and plane.min
+      // clamps the projection near the horizon.
+      clouds: {
+        coverage: 0.54,
+        edge: 0.15,
+        detailErosion: 0.26,
+        detailSpeed: 0.6,
+        detailWeights: [0.65, 0.35],
+        scale: 1.6,
+        detailScale: 4.8,
+        stretch: 2.3,
+        opacity: 0.74,
+        speed: 0.018,
+        horizonFade: [0.015, 0.16],
+        plane: { offset: 0.14, min: 0.06 },
+        shadeColor: 0xb6c6d4,
+        lightColor: 0xfff7ea,
+        // Cloud colour mix (0 = shadeColor, 1 = lightColor):
+        // base + sunGain * sunDot^sunPower - thicknessDarken * puffs.
+        lighting: { base: 0.54, sunGain: 0.5, sunPower: 1.5, thicknessDarken: 0.2 },
+        // Thin cirrus veil: longer streaks, higher and faster than the puffs.
+        cirrus: { coverage: 0.52, edge: 0.22, stretch: 6.0, scale: 1.1, opacity: 0.45, speed: 1.7 },
+      },
+      // Slow cloud passages: the sun, the sky and the fog dim a little, then come back.
+      // speed is in noise cells per second (one cell is about 20 s); between the noise
+      // thresholds start and end the sun visibility drops from 1 to 0; sunMin and
+      // hemisphereMin are light intensity factors under a cloud; skyDim multiplies the sky
+      // colour there and sunPowerMin is the minimum strength of the sun halo and disc.
+      passages: {
+        speed: 0.05,
+        start: 0.55,
+        end: 0.88,
+        sunMin: 0.72,
+        hemisphereMin: 0.88,
+        fogTint: 0xb4c5cb,
+        skyDim: 0.86,
+        sunPowerMin: 0.3,
+      },
     },
     rocks: {
       count: 48,

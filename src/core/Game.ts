@@ -14,6 +14,7 @@ import { disposePathMaterial } from '../world/Path';
 import { disposeRockMaterial } from '../world/rockMaterial';
 import { getSpawnPoint } from '../world/terrainData';
 import { cycleTerrainMode, disposeTerrainMaterial } from '../world/terrainMaterial';
+import type { Sky } from '../world/Sky';
 import { createWorld } from '../world/World';
 import { Input, type LookMode } from './Input';
 import { Renderer } from './Renderer';
@@ -29,6 +30,10 @@ export class Game {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly lighting: Lighting;
+  private readonly sky: Sky;
+  private readonly fog: THREE.Fog;
+  private readonly fogColor: THREE.Color;
+  private readonly fogColorDim: THREE.Color;
   private readonly physics: Physics;
   private readonly input: Input;
   private readonly player: Player;
@@ -48,11 +53,10 @@ export class Game {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(CONFIG.scene.backgroundColor);
-    this.scene.fog = new THREE.Fog(
-      CONFIG.world.fog.color,
-      CONFIG.world.fog.near,
-      CONFIG.world.fog.far,
-    );
+    this.fog = new THREE.Fog(CONFIG.world.fog.color, CONFIG.world.fog.near, CONFIG.world.fog.far);
+    this.scene.fog = this.fog;
+    this.fogColor = new THREE.Color(CONFIG.world.fog.color);
+    this.fogColorDim = new THREE.Color(CONFIG.world.sky.passages.fogTint);
 
     this.camera = new THREE.PerspectiveCamera(
       CONFIG.camera.fov,
@@ -62,7 +66,9 @@ export class Game {
     );
 
     this.lighting = createLighting();
-    this.scene.add(this.lighting.group, createWorld(physics, models));
+    const world = createWorld(physics, models);
+    this.sky = world.sky;
+    this.scene.add(this.lighting.group, world.group);
 
     // Updates the physics query structures before the camera ray casts.
     physics.step();
@@ -93,6 +99,7 @@ export class Game {
     window.addEventListener('resize', this.handleResize);
 
     this.lighting.update(this.controller.position);
+    this.applySkyLight(this.sky.update(0));
     this.render();
   }
 
@@ -209,6 +216,9 @@ export class Game {
     const dt = Math.min((now - this.lastTime) / 1000, MAX_DELTA);
     this.lastTime = now;
 
+    // Clouds keep drifting and light passages continue while paused.
+    this.applySkyLight(this.sky.update(now * 0.001));
+
     if (!this.paused) {
       this.controller.update(dt, this.input, this.thirdPerson.yawAngle);
       this.thirdPerson.update(dt, this.controller.position);
@@ -220,6 +230,12 @@ export class Game {
 
     this.render();
   };
+
+  /** Cloud passages dim the lights, the fog and the sky a little, then brighten them again. */
+  private applySkyLight(visibility: number): void {
+    this.lighting.setSunVisibility(visibility);
+    this.fog.color.copy(this.fogColorDim).lerp(this.fogColor, visibility);
+  }
 
   private readonly render = (): void => {
     this.renderer.webgl.render(this.scene, this.camera);

@@ -1,6 +1,8 @@
 import type * as THREE from 'three';
 import { CONFIG } from '../config';
 
+const windDirection = CONFIG.world.wind.direction;
+
 /**
  * Shared wind for grass tufts, wildflowers and bamboo leaves.
  * The wave is a pure function of time and world position, so every plant moves in one gust.
@@ -13,7 +15,7 @@ uniform float windStrength;
 vec2 windOffset(float bend, vec3 worldPos, vec3 axisX, vec3 axisZ) {
   float phase = dot(worldPos.xz, vec2(0.42, 0.26));
   float wave = sin(windTime * 1.6 + phase) * (0.7 + 0.3 * sin(windTime * 0.5 + phase * 0.4));
-  vec3 windWorld = vec3(0.85, 0.0, 0.53);
+  vec3 windWorld = vec3(${windDirection[0]}, 0.0, ${windDirection[1]});
   vec2 local = vec2(dot(normalize(axisX.xz), windWorld.xz), dot(normalize(axisZ.xz), windWorld.xz));
   return local * (bend * bend * wave * windStrength);
 }
