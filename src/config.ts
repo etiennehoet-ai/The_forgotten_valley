@@ -132,12 +132,24 @@ export const CONFIG = {
     },
     rocks: {
       count: 48,
+      // Textured rock material (see rockMaterial.ts): texture repeat size in meters and surface tuning.
+      textureMeters: 2.2,
+      normalStrength: 1.0,
+      aoStrength: 0.5,
+      mossStrength: 0.55,
+      roughness: 0.95,
     },
     bamboo: {
       stalks: 640,
+      // Culm texture (one tile per internode) and leaf spray atlas (4×4 cells, see art/blender/build_bamboo_textures.py).
+      culmTexture: 'assets/textures/bamboo/bamboo_culm.png',
+      culmNormal: 'assets/textures/bamboo/bamboo_culm_normal.png',
+      leafAtlas: 'assets/textures/bamboo/bamboo_leaf_atlas.png',
     },
     bushes: {
       count: 160,
+      // Leaf cluster atlas (4×4 cells, see art/blender/build_bush_atlas.py).
+      leafAtlas: 'assets/textures/bushes/bush_leaf_atlas.png',
     },
     grass: {
       tufts: 3000,

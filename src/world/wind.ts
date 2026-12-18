@@ -27,6 +27,7 @@ export interface WindUniforms {
 export interface WindShader {
   uniforms: { [name: string]: THREE.IUniform };
   vertexShader: string;
+  fragmentShader: string;
 }
 
 /** One wind clock and strength, shared by every wind-driven material. */

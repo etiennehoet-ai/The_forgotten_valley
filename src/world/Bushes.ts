@@ -1,8 +1,15 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { createRandom } from '../utils/random';
-import { mergeParts, refreshInstances } from './meshUtils';
+import {
+  BUSH_LEAF_TYPES,
+  BUSH_SHAPE_NAMES,
+  createBushGeometry,
+  type BushLeafType,
+} from './bushGeometry';
+import { refreshInstances } from './meshUtils';
 import { OUTCROPS } from './Rocks';
+import { addTerrainContact } from './terrainMask';
 import { createWindClock, createWindUniforms, injectWind, type WindShader } from './wind';
 import { TREE_SPOTS } from './Trees';
 import {
@@ -16,41 +23,6 @@ import {
   terrainHeight,
   trailPoint,
 } from './terrainData';
-
-/** Low wide shrub made of three merged flattened blobs. */
-function createShrubGeometry(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const blobs = [
-    { x: 0, y: 0.42, z: 0, sx: 0.85, sy: 0.55, sz: 0.85 },
-    { x: 0.55, y: 0.3, z: 0.15, sx: 0.55, sy: 0.4, sz: 0.55 },
-    { x: -0.5, y: 0.28, z: -0.2, sx: 0.5, sy: 0.38, sz: 0.5 },
-  ];
-  for (const blob of blobs) {
-    const geometry = new THREE.IcosahedronGeometry(1, 1);
-    geometry.scale(blob.sx, blob.sy, blob.sz);
-    geometry.translate(blob.x, blob.y, blob.z);
-    parts.push(geometry);
-  }
-  return mergeParts(parts, 'Unable to build shrub geometry');
-}
-
-/** Tall upright shrub made of four stacked elongated blobs. */
-function createTallShrubGeometry(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const blobs = [
-    { x: 0, y: 0.75, z: 0, sx: 0.5, sy: 0.85, sz: 0.5 },
-    { x: 0.35, y: 0.55, z: 0.15, sx: 0.38, sy: 0.65, sz: 0.38 },
-    { x: -0.32, y: 0.5, z: -0.18, sx: 0.36, sy: 0.6, sz: 0.36 },
-    { x: 0.05, y: 0.45, z: 0.32, sx: 0.34, sy: 0.55, sz: 0.34 },
-  ];
-  for (const blob of blobs) {
-    const geometry = new THREE.IcosahedronGeometry(1, 1);
-    geometry.scale(blob.sx, blob.sy, blob.sz);
-    geometry.translate(blob.x, blob.y, blob.z);
-    parts.push(geometry);
-  }
-  return mergeParts(parts, 'Unable to build tall shrub geometry');
-}
 
 /**
  * Bushes share the grass wind (see wind.ts). The bend grows with local height, from the
@@ -82,10 +54,141 @@ const BUSH_WIND_BEGIN_GLSL = /* glsl */ `
 #endif
 `;
 
+interface BushPlacement {
+  shape: number;
+  type: BushLeafType;
+  matrix: THREE.Matrix4;
+  color: THREE.Color;
+}
+
+interface BushRule {
+  /** Horizontal and vertical scale ranges applied to the placement scale. */
+  scaleXZ: readonly [number, number];
+  scaleY: readonly [number, number];
+  /** Contact darkening radius = scale * contact + 0.25. */
+  contact: number;
+  /** Rare color variant (red or flowering) and its share. */
+  rareType: BushLeafType;
+  rareChance: number;
+  rareHue: readonly [number, number];
+  rareSat: readonly [number, number];
+  rareLight: readonly [number, number];
+  commonHue: readonly [number, number];
+}
+
+/** Placement and color rules per silhouette (same order as BUSH_SHAPES). */
+const BUSH_RULES: readonly BushRule[] = [
+  {
+    scaleXZ: [0.85, 1.15],
+    scaleY: [0.65, 0.85],
+    contact: 1.3,
+    rareType: 'flower',
+    rareChance: 0.07,
+    rareHue: [0.93, 0.98],
+    rareSat: [0.06, 0.15],
+    rareLight: [0.82, 0.94],
+    commonHue: [0.22, 0.32],
+  },
+  {
+    scaleXZ: [0.95, 1.25],
+    scaleY: [0.75, 1.0],
+    contact: 1.35,
+    rareType: 'red',
+    rareChance: 0.08,
+    rareHue: [0.04, 0.1],
+    rareSat: [0.15, 0.3],
+    rareLight: [0.72, 0.9],
+    commonHue: [0.17, 0.28],
+  },
+  {
+    scaleXZ: [0.8, 1.1],
+    scaleY: [0.85, 1.2],
+    contact: 1.1,
+    rareType: 'flower',
+    rareChance: 0.07,
+    rareHue: [0.93, 0.98],
+    rareSat: [0.06, 0.15],
+    rareLight: [0.82, 0.94],
+    commonHue: [0.2, 0.3],
+  },
+];
+
+let bushMaterials: THREE.Material[] = [];
+let atlasTexture: THREE.Texture | null = null;
+let disposed = false;
+
+/**
+ * Loads the leaf atlas and swaps the bush meshes to the cutout leaf material. The plain
+ * material stays in place if loading fails.
+ */
+function attachBushAtlas(
+  meshes: THREE.InstancedMesh[],
+  plainMaterial: THREE.MeshStandardMaterial,
+  plainDepthMaterial: THREE.MeshDepthMaterial,
+  inject: (shader: WindShader) => void,
+  injectLeaf: (shader: WindShader) => void,
+): void {
+  disposed = false;
+  const loader = new THREE.TextureLoader();
+  const url = `${import.meta.env.BASE_URL}${CONFIG.world.bushes.leafAtlas}`;
+  void loader
+    .loadAsync(url)
+    .then((atlas) => {
+      if (disposed) {
+        atlas.dispose();
+        return;
+      }
+      atlas.colorSpace = THREE.SRGBColorSpace;
+      atlas.anisotropy = 4;
+      atlas.name = 'bush_leaf_atlas';
+      atlasTexture = atlas;
+
+      const leafMaterial = new THREE.MeshStandardMaterial({
+        map: atlas,
+        vertexColors: true,
+        alphaTest: 0.5,
+        side: THREE.DoubleSide,
+        roughness: 0.85,
+        metalness: 0,
+      });
+      leafMaterial.name = 'BushLeaves';
+      leafMaterial.onBeforeCompile = injectLeaf;
+      leafMaterial.customProgramCacheKey = () => 'bush-wind-leaf';
+      // Leaf-shaped shadows: the depth pass uses the same atlas and cutout.
+      const depthMaterial = new THREE.MeshDepthMaterial({
+        depthPacking: THREE.RGBADepthPacking,
+        map: atlas,
+        alphaTest: 0.5,
+      });
+      depthMaterial.onBeforeCompile = inject;
+      depthMaterial.customProgramCacheKey = () => 'bush-depth-wind-leaf';
+      for (const mesh of meshes) {
+        mesh.material = leafMaterial;
+        mesh.customDepthMaterial = depthMaterial;
+      }
+      plainMaterial.dispose();
+      plainDepthMaterial.dispose();
+      bushMaterials = [leafMaterial, depthMaterial];
+    })
+    .catch((error: unknown) => {
+      console.warn('[bushes] Unable to load leaf atlas, keeping plain leaf cards.', error);
+    });
+}
+
+/** Releases the leaf atlas and its materials. */
+export function disposeBushes(): void {
+  disposed = true;
+  atlasTexture?.dispose();
+  atlasTexture = null;
+  for (const material of bushMaterials) material.dispose();
+  bushMaterials = [];
+}
+
 /**
  * Low bush clumps in small groups: under trees, at rock bases, along path edges
  * and around the temple plateau. Three shapes (round clump, wide shrub, tall shrub),
- * varied greens with a few flowering or reddish shrubs. Instanced, no physics collider.
+ * varied greens with a few reddish or flowering shrubs. Leaf cards use the bush
+ * atlas; inner cores keep each bush solid. Instanced, no physics collider.
  */
 export function createBushes(): THREE.Group {
   const group = new THREE.Group();
@@ -94,23 +197,37 @@ export function createBushes(): THREE.Group {
   const { count } = CONFIG.world.bushes;
   const { halfWidth, startZ } = CONFIG.world.path;
   const rng = createRandom(8123);
-  const material = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.95,
-    flatShading: true,
-  });
+
   const wind = createWindUniforms();
   const fadeCamera = { value: new THREE.Vector3() };
   const injectBushWind = (shader: WindShader): void => {
     injectWind(shader, wind, BUSH_WIND_BEGIN_GLSL, BUSH_FADE_GLSL);
     shader.uniforms.bushFadeCamera = fadeCamera;
   };
-  material.onBeforeCompile = injectBushWind;
-  material.customProgramCacheKey = () => 'bush-wind';
-  // Bush shadows follow the sway and the fade: the depth pass runs the same vertex code.
-  const depthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-  depthMaterial.onBeforeCompile = injectBushWind;
-  depthMaterial.customProgramCacheKey = () => 'bush-depth-wind';
+  // Leaf cards keep their soft volume normal on both faces, like the grass blades.
+  // The include is not resolved yet here, so replace it with the patched chunk source.
+  const injectBushLeaf = (shader: WindShader): void => {
+    injectBushWind(shader);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
+    );
+  };
+  // Plain cards shown until the leaf atlas finishes loading (see attachBushAtlas).
+  const plainMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    roughness: 0.95,
+  });
+  plainMaterial.onBeforeCompile = injectBushLeaf;
+  plainMaterial.customProgramCacheKey = () => 'bush-wind-plain';
+  const plainDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  plainDepthMaterial.onBeforeCompile = injectBushWind;
+  plainDepthMaterial.customProgramCacheKey = () => 'bush-depth-wind-plain';
+  // Released by disposeBushes even when the atlas never loads.
+  bushMaterials = [plainMaterial, plainDepthMaterial];
+
   const syncWindTime = createWindClock(wind);
   // Both callbacks receive the main camera as third argument, even in the shadow pass.
   const syncWindAndFade = (
@@ -122,31 +239,10 @@ export function createBushes(): THREE.Group {
     fadeCamera.value.setFromMatrixPosition(camera.matrixWorld);
   };
 
-  const roundMesh = new THREE.InstancedMesh(
-    new THREE.IcosahedronGeometry(1, 1),
-    material,
-    count,
-  );
-  roundMesh.name = 'BushClumps';
-  const shrubMesh = new THREE.InstancedMesh(createShrubGeometry(), material, count);
-  shrubMesh.name = 'BushShrubs';
-  const tallMesh = new THREE.InstancedMesh(createTallShrubGeometry(), material, count);
-  tallMesh.name = 'BushTall';
-  for (const mesh of [roundMesh, shrubMesh, tallMesh]) {
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.customDepthMaterial = depthMaterial;
-    mesh.onBeforeRender = syncWindAndFade;
-    // The shadow pass runs before the color pass: refresh the clock and camera there too.
-    mesh.onBeforeShadow = syncWindAndFade;
-  }
-
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
-  let roundPlaced = 0;
-  let shrubPlaced = 0;
-  let tallPlaced = 0;
-  const total = (): number => roundPlaced + shrubPlaced + tallPlaced;
+  const placements: BushPlacement[] = [];
+  const total = (): number => placements.length;
 
   const gateZ = CONFIG.world.gate.z;
   const gateX = pathCenterX(gateZ);
@@ -164,62 +260,35 @@ export function createBushes(): THREE.Group {
   };
 
   const place = (x: number, z: number, scale: number, shape: number): void => {
+    const rule = BUSH_RULES[shape];
     const y = terrainHeight(x, z);
     const yaw = rng.range(0, Math.PI * 2);
-    if (shape === 1) {
-      dummy.position.set(x, y + 0.05, z);
-      dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(
-        scale * rng.range(0.95, 1.25),
-        scale * rng.range(0.75, 1.0),
-        scale * rng.range(0.95, 1.25),
+    const scaleX = scale * rng.range(rule.scaleXZ[0], rule.scaleXZ[1]);
+    const scaleY = scale * rng.range(rule.scaleY[0], rule.scaleY[1]);
+    const scaleZ = scale * rng.range(rule.scaleXZ[0], rule.scaleXZ[1]);
+    // Rare red or flowering shrubs; the other bushes get a varied green.
+    const rare = rng.next() < rule.rareChance;
+    const type: BushLeafType = rare ? rule.rareType : 'green';
+    // Instance colors are multipliers over the leaf atlas: bright, gently tinted hues.
+    if (rare) {
+      color.setHSL(
+        rng.range(rule.rareHue[0], rule.rareHue[1]),
+        rng.range(rule.rareSat[0], rule.rareSat[1]),
+        rng.range(rule.rareLight[0], rule.rareLight[1]),
       );
-      dummy.updateMatrix();
-      shrubMesh.setMatrixAt(shrubPlaced, dummy.matrix);
-      if (rng.next() < 0.08) {
-        // Reddish autumn shrub.
-        color.setHSL(rng.range(0.04, 0.1), rng.range(0.34, 0.46), rng.range(0.28, 0.36));
-      } else {
-        color.setHSL(rng.range(0.17, 0.28), rng.range(0.34, 0.5), rng.range(0.22, 0.34));
-      }
-      shrubMesh.setColorAt(shrubPlaced, color);
-      shrubPlaced++;
-    } else if (shape === 2) {
-      dummy.position.set(x, y + 0.02, z);
-      dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(
-        scale * rng.range(0.8, 1.1),
-        scale * rng.range(0.85, 1.2),
-        scale * rng.range(0.8, 1.1),
-      );
-      dummy.updateMatrix();
-      tallMesh.setMatrixAt(tallPlaced, dummy.matrix);
-      if (rng.next() < 0.07) {
-        color.setHSL(rng.range(0.93, 0.98), rng.range(0.2, 0.32), rng.range(0.64, 0.72));
-      } else {
-        color.setHSL(rng.range(0.2, 0.3), rng.range(0.36, 0.52), rng.range(0.22, 0.34));
-      }
-      tallMesh.setColorAt(tallPlaced, color);
-      tallPlaced++;
     } else {
-      dummy.position.set(x, y + scale * 0.32, z);
-      dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(
-        scale * rng.range(0.85, 1.15),
-        scale * rng.range(0.65, 0.85),
-        scale * rng.range(0.85, 1.15),
+      color.setHSL(
+        rng.range(rule.commonHue[0], rule.commonHue[1]),
+        rng.range(0.18, 0.38),
+        rng.range(0.68, 0.88),
       );
-      dummy.updateMatrix();
-      roundMesh.setMatrixAt(roundPlaced, dummy.matrix);
-      if (rng.next() < 0.07) {
-        // Flowering shrub.
-        color.setHSL(rng.range(0.93, 0.98), rng.range(0.2, 0.32), rng.range(0.64, 0.72));
-      } else {
-        color.setHSL(rng.range(0.22, 0.32), rng.range(0.36, 0.54), rng.range(0.2, 0.32));
-      }
-      roundMesh.setColorAt(roundPlaced, color);
-      roundPlaced++;
     }
+    dummy.position.set(x, y + 0.02, z);
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.set(scaleX, scaleY, scaleZ);
+    dummy.updateMatrix();
+    placements.push({ shape, type, matrix: dummy.matrix.clone(), color: color.clone() });
+    addTerrainContact(x, z, scale * rule.contact + 0.25);
   };
 
   const tryPlace = (x: number, z: number, minScale: number, maxScale: number): boolean => {
@@ -293,10 +362,41 @@ export function createBushes(): THREE.Group {
     tryPlace(x, sampleZ, 0.42, 0.85);
   }
 
-  roundMesh.count = roundPlaced;
-  shrubMesh.count = shrubPlaced;
-  tallMesh.count = tallPlaced;
-  refreshInstances(roundMesh, shrubMesh, tallMesh);
-  group.add(roundMesh, shrubMesh, tallMesh);
+  // One instanced mesh per silhouette and leaf family, sized to its placements.
+  // Leaf cards cast shadows; inner cores do not, so light reaches the leaves.
+  const meshes: THREE.InstancedMesh[] = [];
+  for (let shape = 0; shape < BUSH_SHAPE_NAMES.length; shape++) {
+    for (const type of BUSH_LEAF_TYPES) {
+      const list = placements.filter((p) => p.shape === shape && p.type === type);
+      if (list.length === 0) continue;
+      const label = type.charAt(0).toUpperCase() + type.slice(1);
+      const geometry = createBushGeometry(shape, type);
+      const leafMesh = new THREE.InstancedMesh(geometry.cards, plainMaterial, list.length);
+      const coreMesh = new THREE.InstancedMesh(geometry.core, plainMaterial, list.length);
+      leafMesh.name = `${BUSH_SHAPE_NAMES[shape]}${label}Leaves`;
+      coreMesh.name = `${BUSH_SHAPE_NAMES[shape]}${label}Core`;
+      for (let i = 0; i < list.length; i++) {
+        leafMesh.setMatrixAt(i, list[i].matrix);
+        leafMesh.setColorAt(i, list[i].color);
+        coreMesh.setMatrixAt(i, list[i].matrix);
+        coreMesh.setColorAt(i, list[i].color);
+      }
+      leafMesh.castShadow = true;
+      leafMesh.receiveShadow = true;
+      leafMesh.customDepthMaterial = plainDepthMaterial;
+      // The shadow pass runs before the color pass: refresh the clock and camera there too.
+      leafMesh.onBeforeShadow = syncWindAndFade;
+      coreMesh.castShadow = false;
+      coreMesh.receiveShadow = true;
+      for (const mesh of [leafMesh, coreMesh]) {
+        mesh.onBeforeRender = syncWindAndFade;
+        refreshInstances(mesh);
+        meshes.push(mesh);
+      }
+    }
+  }
+  group.add(...meshes);
+
+  attachBushAtlas(meshes, plainMaterial, plainDepthMaterial, injectBushWind, injectBushLeaf);
   return group;
 }

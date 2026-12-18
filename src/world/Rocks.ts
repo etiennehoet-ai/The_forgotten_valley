@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config';
 import type { Physics } from '../physics/Physics';
 import { valueNoise2D } from '../utils/math';
 import { createRandom } from '../utils/random';
 import { refreshInstances } from './meshUtils';
+import { attachRockMaterial } from './rockMaterial';
 import { addTerrainContact } from './terrainMask';
 import {
   distanceToTemple,
@@ -30,7 +32,24 @@ interface RockSpec {
   scaleZ: number;
   yaw: number;
   collider: boolean;
-  materialIndex: number;
+  tint: THREE.Color;
+}
+
+interface RockPlane {
+  x: number;
+  y: number;
+  z: number;
+  d: number;
+}
+
+interface RockShape {
+  seed: number;
+  scaleX: number;
+  scaleY: number;
+  scaleZ: number;
+  bandFrequency: number;
+  bandStrength: number;
+  planes: readonly RockPlane[];
 }
 
 /** Rocky outcrops placed on the hillside knolls, each made of a main boulder and smaller members. */
@@ -59,23 +78,127 @@ const NEAR_PATH_ROCKS: ReadonlyArray<{ z: number; side: 1 | -1; scale: number }>
   { z: -42, side: -1, scale: 0.75 },
 ];
 
-function createRockVariant(seed: number): RockVariant {
+/** Subtle per-rock tints (linear multipliers) over the shared rock texture. */
+const ROCK_TINTS: readonly (readonly [number, number, number])[] = [
+  [1.0, 0.98, 0.94],
+  [0.92, 0.94, 0.97],
+  [0.9, 0.96, 0.86],
+];
+
+/** Builds one rock shape: a lumpy base, height bands and cutting planes for broken faces. */
+function createRockShape(
+  seed: number,
+  scaleX: number,
+  scaleY: number,
+  scaleZ: number,
+  planeCount: number,
+): RockShape {
+  const rng = createRandom(Math.round(seed * 100));
+  const planes: RockPlane[] = [];
+  for (let i = 0; i < planeCount; i++) {
+    // Mostly sideways and diagonal cuts, so the rock keeps a flat base and broken sides.
+    const angle = rng.range(0, Math.PI * 2);
+    const tilt = rng.range(-0.55, 0.55);
+    const length = Math.hypot(1, tilt);
+    planes.push({
+      x: Math.cos(angle) / length,
+      y: tilt / length,
+      z: Math.sin(angle) / length,
+      d: rng.range(0.62, 0.86),
+    });
+  }
+  return {
+    seed,
+    scaleX,
+    scaleY,
+    scaleZ,
+    bandFrequency: rng.range(5.5, 8.5),
+    bandStrength: rng.range(0.03, 0.07),
+    planes,
+  };
+}
+
+/** Five silhouettes: rounded boulder, blocky mass, flat slab, tall rock and angular chunk. */
+const ROCK_SHAPES: readonly RockShape[] = [
+  createRockShape(1.7, 1.0, 0.85, 1.0, 5),
+  createRockShape(5.3, 1.05, 0.8, 0.95, 7),
+  createRockShape(9.1, 1.15, 0.5, 1.0, 5),
+  createRockShape(13.4, 0.8, 1.2, 0.85, 6),
+  createRockShape(17.9, 0.95, 0.9, 1.05, 6),
+];
+
+/** Deforms a point of the unit sphere into the rock shape. */
+function shapeRockPoint(x: number, y: number, z: number, shape: RockShape): [number, number, number] {
+  const { seed } = shape;
+  const n1 = valueNoise2D(x * 1.6 + seed, z * 1.6 + y * 0.9 + seed * 0.7);
+  const n2 = valueNoise2D(y * 2.3 - seed, x * 2.3 + z * 1.1 + seed);
+  const n3 = valueNoise2D(x * 4.1 + z * 2.7 + seed * 1.3, y * 4.1 - seed * 0.5);
+  const factor = 0.8 + 0.28 * n1 + 0.14 * n2 + 0.06 * (n3 - 0.5);
+  let px = x * factor * shape.scaleX;
+  let py = y * factor * shape.scaleY;
+  let pz = z * factor * shape.scaleZ;
+
+  // Sedimentary bands: slight ledges along the height.
+  const band = 1 + shape.bandStrength * Math.sin(py * shape.bandFrequency + seed);
+  px *= band;
+  pz *= band;
+
+  // Broken faces: points beyond a cutting plane are pushed back onto it.
+  for (const plane of shape.planes) {
+    const over = px * plane.x + py * plane.y + pz * plane.z - plane.d;
+    if (over > 0) {
+      px -= plane.x * over;
+      py -= plane.y * over;
+      pz -= plane.z * over;
+    }
+  }
+
+  // Flat bottom: the rock sits in the ground without a round belly.
+  if (py < -0.5) py = -0.5 + (py + 0.5) * 0.2;
+
+  return [px, py, pz];
+}
+
+/** Moves every vertex of a sphere geometry onto the rock shape and returns its positions. */
+function deformRockGeometry(geometry: THREE.BufferGeometry, shape: RockShape): Float32Array {
+  const position = geometry.attributes.position;
+  const points = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    const [x, y, z] = shapeRockPoint(position.getX(i), position.getY(i), position.getZ(i), shape);
+    position.setXYZ(i, x, y, z);
+    points[i * 3] = x;
+    points[i * 3 + 1] = y;
+    points[i * 3 + 2] = z;
+  }
+  return points;
+}
+
+function createRockVariant(shape: RockShape): RockVariant {
+  const geometry = new THREE.IcosahedronGeometry(1, 3);
+  deformRockGeometry(geometry, shape);
+  // Smooth normals on rounded faces, sharp edges where the cutting planes meet.
+  toCreasedNormals(geometry, 0.6);
+
+  // Coarse copy for the convex collider: same shape, far fewer points.
+  const colliderGeometry = new THREE.IcosahedronGeometry(1, 1);
+  const points = deformRockGeometry(colliderGeometry, shape);
+  colliderGeometry.dispose();
+  return { geometry, points };
+}
+
+/** Small stone shape: a lightly deformed icosphere with soft edges. */
+function createPebbleGeometry(): THREE.BufferGeometry {
   const geometry = new THREE.IcosahedronGeometry(1, 1);
   const position = geometry.attributes.position;
-
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i);
     const y = position.getY(i);
     const z = position.getZ(i);
-    const n1 = valueNoise2D(x * 1.6 + seed, z * 1.6 + y * 0.9 + seed * 0.7);
-    const n2 = valueNoise2D(y * 2.3 - seed, x * 2.3 + z * 1.1 + seed);
-    const factor = 0.78 + 0.34 * n1 + 0.16 * n2;
-    position.setXYZ(i, x * factor, y * factor * 0.82, z * factor);
+    const factor = 0.82 + 0.3 * valueNoise2D(x * 2.1 + 4.4, z * 2.1 + y * 1.3);
+    position.setXYZ(i, x * factor, y * factor * 0.8, z * factor);
   }
-
-  geometry.computeVertexNormals();
-  const points = new Float32Array(geometry.attributes.position.array);
-  return { geometry, points };
+  toCreasedNormals(geometry, 0.9);
+  return geometry;
 }
 
 /** Height difference around a rock footprint, used to avoid steep slopes where rocks look like they float. */
@@ -98,16 +221,24 @@ function buildSpecs(): RockSpec[] {
   const specs: RockSpec[] = [];
 
   const add = (x: number, z: number, scale: number, collider: boolean): void => {
+    const variant = rng.int(0, ROCK_SHAPES.length - 1);
+    const scaleX = scale * rng.range(0.85, 1.25);
+    const scaleY = scale * rng.range(0.6, 0.9);
+    const scaleZ = scale * rng.range(0.85, 1.25);
+    const yaw = rng.range(0, Math.PI * 2);
+    const palette = ROCK_TINTS[rng.int(0, ROCK_TINTS.length - 1)];
+    // Brightness follows the yaw so the random sequence, and so the layout, stays unchanged.
+    const brightness = 0.9 + (yaw / (Math.PI * 2)) * 0.18;
     specs.push({
       x,
       z,
-      variant: rng.int(0, 2),
-      scaleX: scale * rng.range(0.85, 1.25),
-      scaleY: scale * rng.range(0.6, 0.9),
-      scaleZ: scale * rng.range(0.85, 1.25),
-      yaw: rng.range(0, Math.PI * 2),
+      variant,
+      scaleX,
+      scaleY,
+      scaleZ,
+      yaw,
       collider,
-      materialIndex: rng.int(0, 2),
+      tint: new THREE.Color(palette[0] * brightness, palette[1] * brightness, palette[2] * brightness),
     });
   };
 
@@ -201,20 +332,18 @@ export function createRocks(physics: Physics): THREE.Group {
   const group = new THREE.Group();
   group.name = 'Rocks';
 
-  const variants = [createRockVariant(1.7), createRockVariant(5.3), createRockVariant(9.1)];
-  const materials = [
-    new THREE.MeshStandardMaterial({ color: 0x8a877d, roughness: 0.95, flatShading: true }),
-    new THREE.MeshStandardMaterial({ color: 0x79766c, roughness: 0.95, flatShading: true }),
-    new THREE.MeshStandardMaterial({ color: 0x7c8470, roughness: 0.95, flatShading: true }),
-  ];
+  const variants = ROCK_SHAPES.map(createRockVariant);
+  // Plain material shown until the rock textures finish loading (see rockMaterial.ts).
+  const fallbackMaterial = new THREE.MeshStandardMaterial({ color: 0x8a877d, roughness: 0.95 });
+  const rockTint = { value: new THREE.Color(1, 1, 1) };
   const specs = buildSpecs();
+  const rockMeshes: THREE.Mesh[] = [];
 
   // Small stones scattered around rock bases.
-  const pebbleGeometry = new THREE.IcosahedronGeometry(1, 0);
+  const pebbleGeometry = createPebbleGeometry();
   const pebbleMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.95,
-    flatShading: true,
   });
   const maxPebbles = specs.length * 5;
   const pebbles = new THREE.InstancedMesh(pebbleGeometry, pebbleMaterial, maxPebbles);
@@ -246,7 +375,7 @@ export function createRocks(physics: Physics): THREE.Group {
 
   for (const spec of specs) {
     const variant = variants[spec.variant];
-    const mesh = new THREE.Mesh(variant.geometry, materials[spec.materialIndex]);
+    const mesh = new THREE.Mesh(variant.geometry, fallbackMaterial);
     const range = heightRange(spec.x, spec.z, spec.scaleX * 0.8);
     const sink = Math.min(spec.scaleY * 0.2, range * 0.35);
     const y = terrainHeight(spec.x, spec.z) + spec.scaleY * 0.2 - sink;
@@ -256,8 +385,13 @@ export function createRocks(physics: Physics): THREE.Group {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.name = 'Rock';
+    // The material is shared: each rock sets its own tint just before it is drawn.
+    mesh.onBeforeRender = () => {
+      rockTint.value.copy(spec.tint);
+    };
     addTerrainContact(spec.x, spec.z, Math.max(spec.scaleX, spec.scaleZ) * 1.25 + 0.3);
     group.add(mesh);
+    rockMeshes.push(mesh);
 
     if (spec.collider) {
       const points = transformPoints(variant.points, spec.scaleX, spec.scaleY, spec.scaleZ, spec.yaw);
@@ -287,5 +421,6 @@ export function createRocks(physics: Physics): THREE.Group {
   refreshInstances(pebbles);
   group.add(pebbles);
 
+  attachRockMaterial(rockMeshes, fallbackMaterial, rockTint);
   return group;
 }

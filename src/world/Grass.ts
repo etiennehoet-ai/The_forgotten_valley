@@ -311,11 +311,15 @@ export function createGrass(): THREE.Group {
   const wind = createWindUniforms();
   // Keep the blade normal pointing up on both faces: remove the line where Three's
   // Lambert shader flips normals on back faces (`normal_fragment_begin` chunk).
+  // The include is not resolved yet here, so replace it with the patched chunk source.
   // Wind uniforms are injected in the vertex stage (see wind.ts).
   // Re-check these patches if Three is upgraded.
   tuftMaterial.onBeforeCompile = (shader) => {
     injectWind(shader, wind, TUFT_WIND_BEGIN_GLSL);
-    shader.fragmentShader = shader.fragmentShader.replace('normal *= faceDirection;', '');
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''),
+    );
   };
   tuftMaterial.customProgramCacheKey = () => 'grass-tuft-blades';
   const tuftMesh = new THREE.InstancedMesh(

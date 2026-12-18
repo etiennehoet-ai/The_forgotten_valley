@@ -7,6 +7,9 @@ import type { Physics } from '../physics/Physics';
 import { Ui } from '../ui/Ui';
 import { createLighting, type Lighting } from '../world/Lighting';
 import type { WorldModels } from '../world/modelAssets';
+import { disposeBamboo } from '../world/Bamboo';
+import { disposeBushes } from '../world/Bushes';
+import { disposeRockMaterial } from '../world/rockMaterial';
 import { getSpawnPoint } from '../world/terrainData';
 import { cycleTerrainMode, disposeTerrainMaterial } from '../world/terrainMaterial';
 import { createWorld } from '../world/World';
@@ -102,6 +105,9 @@ export class Game {
     window.removeEventListener('resize', this.handleResize);
     this.input.dispose();
     disposeTerrainMaterial();
+    disposeRockMaterial();
+    disposeBushes();
+    disposeBamboo();
 
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) {
