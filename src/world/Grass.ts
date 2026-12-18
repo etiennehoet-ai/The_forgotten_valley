@@ -182,6 +182,35 @@ function createFlowerGeometry(): THREE.BufferGeometry {
   return mergeParts(parts, 'Unable to build wildflower geometry');
 }
 
+/** Red poppy: three thin stems topped with flat, wide blossoms. */
+function createPoppyGeometry(): THREE.BufferGeometry {
+  const rng = createRandom(4478);
+  const parts: THREE.BufferGeometry[] = [];
+  const stemColor = new THREE.Color(0.3, 0.45, 0.22);
+  const headColor = new THREE.Color(1, 1, 1);
+
+  for (let i = 0; i < 3; i++) {
+    const height = rng.range(0.3, 0.5);
+    const angle = (i / 3) * Math.PI * 2 + rng.range(-0.4, 0.4);
+    const lean = rng.range(0.04, 0.12);
+    const dx = Math.cos(angle) * lean;
+    const dz = Math.sin(angle) * lean;
+
+    const stem = new THREE.ConeGeometry(0.012, height, 3).toNonIndexed();
+    stem.translate(0, height / 2, 0);
+    stem.rotateZ(-dx * 1.6);
+    stem.rotateX(dz * 1.6);
+    parts.push(paintGeometryColor(stem, stemColor));
+
+    const head = new THREE.OctahedronGeometry(0.065, 0);
+    head.scale(1.35, 0.42, 1.35);
+    head.translate(dx * 2.2, height, dz * 2.2);
+    parts.push(paintGeometryColor(head, headColor));
+  }
+
+  return mergeParts(parts, 'Unable to build poppy geometry');
+}
+
 /** Low-frequency meadow patches: values near 0 are thin ground, near 1 are dense meadows. */
 function meadowPatchNoise(x: number, z: number): number {
   return valueNoise2D(x * 0.085 + 7.7, z * 0.085 - 3.4);
@@ -191,6 +220,23 @@ function meadowPatchNoise(x: number, z: number): number {
 function forestFloorFactor(x: number, z: number): number {
   return smoothstep(0.5, 0.8, valueNoise2D(x * 0.045 + 11.3, z * 0.045 + 4.7));
 }
+
+interface MeadowZone {
+  x: number;
+  z: number;
+  radius: number;
+}
+
+/**
+ * Dense meadow patches: open spots near the path and the trail, away from grove cores and
+ * tree trunks. Extra tufts and poppies pack these discs on top of the scattered grass.
+ */
+const MEADOW_ZONES: readonly MeadowZone[] = [
+  { x: 4, z: 12, radius: 4.5 },
+  { x: -1, z: -8, radius: 4.5 },
+  { x: 5, z: -28, radius: 4.5 },
+  { x: -16, z: 9, radius: 4 },
+];
 
 interface MeadowSpot {
   x: number;
@@ -212,26 +258,42 @@ export function createGrass(): THREE.Group {
   const group = new THREE.Group();
   group.name = 'Grass';
 
-  const { tufts, entranceTufts, flowers } = CONFIG.world.grass;
+  const { tufts, entranceTufts, flowers, meadowTufts, meadowFlowers } = CONFIG.world.grass;
   const { halfWidth } = CONFIG.world.path;
   const { halfWidth: trailHalfWidth } = CONFIG.world.trail;
   const { radius: viewpointRadius } = CONFIG.world.viewpoint;
   const { halfX, minZ, maxZ } = CONFIG.world.bounds;
+
+  /** True when a point is clear of the path, trail, viewpoint, temple and high slopes. */
+  const isClearGround = (x: number, z: number, pathGap: number, trailGap: number): boolean => {
+    if (distanceToPath(x, z) < halfWidth + pathGap) return false;
+    if (distanceToTrail(x, z) < trailHalfWidth + trailGap) return false;
+    if (distanceToViewpoint(x, z) < viewpointRadius + 0.6) return false;
+    // Keep the temple platform and stairs clear.
+    if (Math.abs(x - TEMPLE_X) < 9.5 && Math.abs(z - TEMPLE_Z) < 7.5) return false;
+    return terrainHeight(x, z) <= 11.5;
+  };
 
   /** Picks a free spot on the valley floor, or null when the spot is on the path, trail, terrace or temple. */
   const sampleSpot = (rng: SeededRandom, pathGap: number, trailGap: number): MeadowSpot | null => {
     // Keep grass away from the steep outer slopes.
     const x = rng.range(-(halfX - 12), halfX - 12);
     const z = rng.range(minZ + 4, maxZ - 4);
-    const pathDistance = distanceToPath(x, z);
-    if (pathDistance < halfWidth + pathGap) return null;
-    if (distanceToTrail(x, z) < trailHalfWidth + trailGap) return null;
-    if (distanceToViewpoint(x, z) < viewpointRadius + 0.6) return null;
-    // Keep the temple platform and stairs clear.
-    if (Math.abs(x - TEMPLE_X) < 9.5 && Math.abs(z - TEMPLE_Z) < 7.5) return null;
-    const y = terrainHeight(x, z);
-    if (y > 11.5) return null;
-    return { x, y, z, pathDistance };
+    if (!isClearGround(x, z, pathGap, trailGap)) return null;
+    return { x, y: terrainHeight(x, z), z, pathDistance: distanceToPath(x, z) };
+  };
+
+  /** Picks a point in a random dense meadow zone, thinned out toward the zone edge; null when rejected. */
+  const sampleMeadowPoint = (
+    rng: SeededRandom,
+    edgeStart: number,
+    edgeEnd: number,
+  ): { x: number; z: number } | null => {
+    const zone = MEADOW_ZONES[rng.int(0, MEADOW_ZONES.length - 1)];
+    const angle = rng.range(0, Math.PI * 2);
+    const radius = zone.radius * Math.sqrt(rng.next());
+    if (rng.next() < smoothstep(edgeStart, edgeEnd, radius / zone.radius)) return null;
+    return { x: zone.x + Math.cos(angle) * radius, z: zone.z + Math.sin(angle) * radius };
   };
 
   const dummy = new THREE.Object3D();
@@ -256,14 +318,29 @@ export function createGrass(): THREE.Group {
     shader.fragmentShader = shader.fragmentShader.replace('normal *= faceDirection;', '');
   };
   tuftMaterial.customProgramCacheKey = () => 'grass-tuft-blades';
-  const tuftMesh = new THREE.InstancedMesh(createTuftGeometry(), tuftMaterial, tufts + entranceTufts);
+  const tuftMesh = new THREE.InstancedMesh(
+    createTuftGeometry(),
+    tuftMaterial,
+    tufts + entranceTufts + meadowTufts,
+  );
   tuftMesh.name = 'GrassTufts';
   // One uniform write per frame; the vertex shader does the rest.
   const syncWindTime = createWindClock(wind);
   tuftMesh.onBeforeRender = syncWindTime;
 
-  /** Writes one tuft: tilted with the ground slope, random size, yaw and tint from the meadow patch. */
-  const writeTuft = (index: number, x: number, y: number, z: number, patch: number, rng: SeededRandom): void => {
+  /**
+   * Writes one tuft: tilted with the ground slope, random size, yaw and tint from the meadow
+   * patch. Dense-meadow tufts are taller and fresher green, with no dry yellow tint.
+   */
+  const writeTuft = (
+    index: number,
+    x: number,
+    y: number,
+    z: number,
+    patch: number,
+    rng: SeededRandom,
+    denseMeadow = false,
+  ): void => {
     const slopeX =
       (terrainHeight(x + TUFT_SLOPE_SAMPLE, z) - terrainHeight(x - TUFT_SLOPE_SAMPLE, z)) /
       (2 * TUFT_SLOPE_SAMPLE);
@@ -273,7 +350,9 @@ export function createGrass(): THREE.Group {
     surfaceNormal.set(-slopeX, 1, -slopeZ).normalize();
 
     const tall = smoothstep(0.5, 0.8, patch);
-    const scale = rng.range(0.75, 1.25) * (0.85 + 0.55 * tall);
+    const scale = denseMeadow
+      ? rng.range(0.95, 1.35)
+      : rng.range(0.75, 1.25) * (0.85 + 0.55 * tall);
     dummy.position.set(x, y, z);
     dummy.quaternion.setFromUnitVectors(UP, surfaceNormal);
     dummy.rotateY(rng.range(0, Math.PI * 2));
@@ -283,7 +362,9 @@ export function createGrass(): THREE.Group {
 
     // Linear-space HSL (Three's working colour space), tuned with the vertex gradient above.
     const dry = valueNoise2D(x * 0.2 - 6.1, z * 0.2 + 2.4);
-    if (dry > 0.58) {
+    if (denseMeadow) {
+      color.setHSL(rng.range(0.24, 0.32), rng.range(0.55, 0.72), rng.range(0.27, 0.38));
+    } else if (dry > 0.58) {
       color.setHSL(rng.range(0.13, 0.2), rng.range(0.42, 0.56), rng.range(0.27, 0.38));
     } else if (patch < 0.45) {
       color.setHSL(rng.range(0.22, 0.3), rng.range(0.46, 0.6), rng.range(0.17, 0.25));
@@ -326,6 +407,23 @@ export function createGrass(): THREE.Group {
     const x = pathCenterX(z) + side * offset;
     writeTuft(placed, x, terrainHeight(x, z), z, meadowPatchNoise(x, z), entranceRng);
     placed++;
+  }
+
+  // Dense meadow patches: extra tufts packed into the open discs, on top of the scattered ones.
+  const meadowRng = createRandom(6423);
+  let meadowPlaced = 0;
+  let meadowAttempts = 0;
+  while (meadowPlaced < meadowTufts && meadowAttempts < meadowTufts * 12) {
+    meadowAttempts++;
+    const point = sampleMeadowPoint(meadowRng, 0.65, 1.0);
+    if (!point) continue;
+    const { x, z } = point;
+    if (!isClearGround(x, z, 0.4, 0.5)) continue;
+    if (bambooCoreFactor(x, z) > 0.5) continue;
+    if (forestFloorFactor(x, z) > 0.6) continue;
+    writeTuft(placed, x, terrainHeight(x, z), z, 1, meadowRng, true);
+    placed++;
+    meadowPlaced++;
   }
 
   tuftMesh.count = placed;
@@ -384,6 +482,46 @@ export function createGrass(): THREE.Group {
   flowerMesh.count = flowerPlaced;
   refreshInstances(flowerMesh);
   group.add(flowerMesh);
+
+  // Poppies in the dense meadows: mostly red, with a few white and yellow ones.
+  const poppyRng = createRandom(9134);
+  const poppyMesh = new THREE.InstancedMesh(createPoppyGeometry(), flowerMaterial, meadowFlowers);
+  poppyMesh.name = 'MeadowPoppies';
+  poppyMesh.onBeforeRender = syncWindTime;
+  const poppyRed: readonly [number, number, number] = [0.85, 0.08, 0.05];
+  const poppyPalette: readonly (readonly [number, number, number])[] = [
+    poppyRed,
+    poppyRed,
+    poppyRed,
+    poppyRed,
+    [0.96, 0.95, 0.9],
+    [1.0, 0.9, 0.45],
+  ];
+  let poppyPlaced = 0;
+  let poppyAttempts = 0;
+  while (poppyPlaced < meadowFlowers && poppyAttempts < meadowFlowers * 20) {
+    poppyAttempts++;
+    const point = sampleMeadowPoint(poppyRng, 0.6, 0.95);
+    if (!point) continue;
+    const { x, z } = point;
+    if (!isClearGround(x, z, 0.7, 0.7)) continue;
+    if (bambooCoreFactor(x, z) > 0.5) continue;
+    if (forestFloorFactor(x, z) > 0.6) continue;
+    const y = terrainHeight(x, z);
+    const scale = poppyRng.range(0.85, 1.2);
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(0, poppyRng.range(0, Math.PI * 2), 0);
+    dummy.scale.set(scale, scale * poppyRng.range(0.9, 1.25), scale);
+    dummy.updateMatrix();
+    poppyMesh.setMatrixAt(poppyPlaced, dummy.matrix);
+    const tint = poppyPalette[poppyRng.int(0, poppyPalette.length - 1)];
+    color.setRGB(tint[0], tint[1], tint[2]);
+    poppyMesh.setColorAt(poppyPlaced, color);
+    poppyPlaced++;
+  }
+  poppyMesh.count = poppyPlaced;
+  refreshInstances(poppyMesh);
+  group.add(poppyMesh);
 
   return group;
 }

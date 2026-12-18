@@ -143,6 +143,10 @@ export const CONFIG = {
       tufts: 3000,
       entranceTufts: 72,
       flowers: 420,
+      // Dense meadow patches (see Grass.ts): extra tufts and poppies packed into a few open spots.
+      // Set both to 0 to turn the dense patches off.
+      meadowTufts: 1500,
+      meadowFlowers: 200,
       // Side-to-side sway of the 3D grass blades at the tip, in metres. 0 turns the wind off.
       windStrength: 0.055,
     },
