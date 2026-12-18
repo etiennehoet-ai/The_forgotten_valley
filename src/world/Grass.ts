@@ -153,62 +153,389 @@ function createTuftGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
-/** Small wildflower: three thin stems topped with tiny blossom heads. */
-function createFlowerGeometry(): THREE.BufferGeometry {
-  const rng = createRandom(4477);
-  const parts: THREE.BufferGeometry[] = [];
-  const stemColor = new THREE.Color(0.3, 0.38, 0.22);
-  const headColor = new THREE.Color(1, 1, 1);
-
-  for (let i = 0; i < 3; i++) {
-    const height = rng.range(0.32, 0.52);
-    const angle = (i / 3) * Math.PI * 2 + rng.range(-0.4, 0.4);
-    const lean = rng.range(0.04, 0.14);
-    const dx = Math.cos(angle) * lean;
-    const dz = Math.sin(angle) * lean;
-
-    const stem = new THREE.ConeGeometry(0.018, height, 3).toNonIndexed();
-    stem.translate(0, height / 2, 0);
-    stem.rotateZ(-dx * 1.6);
-    stem.rotateX(dz * 1.6);
-    parts.push(paintGeometryColor(stem, stemColor));
-
-    const head = new THREE.OctahedronGeometry(0.045, 0);
-    head.scale(1.15, 0.7, 1.15);
-    head.translate(dx * 2.2, height, dz * 2.2);
-    parts.push(paintGeometryColor(head, headColor));
-  }
-
-  return mergeParts(parts, 'Unable to build wildflower geometry');
+interface StemSpec {
+  x: number;
+  z: number;
+  height: number;
+  /** Direction of the lean, around the vertical axis. */
+  angle: number;
+  lean: number;
+  radius: number;
 }
 
-/** Red poppy: three thin stems topped with flat, wide blossoms. */
-function createPoppyGeometry(): THREE.BufferGeometry {
-  const rng = createRandom(4478);
-  const parts: THREE.BufferGeometry[] = [];
-  const stemColor = new THREE.Color(0.28, 0.36, 0.2);
-  const headColor = new THREE.Color(1, 1, 1);
+interface FlowerHeadSpec {
+  petals: number;
+  length: number;
+  width: number;
+  /** Height of the petal tip above its base: cups the flower. */
+  lift: number;
+  /** Blunt, rounded petal tip (poppy) instead of a pointed one (daisy). */
+  round: boolean;
+  centerRadius: number;
+  centerColor: THREE.Color;
+  angleOffset: number;
+}
 
-  for (let i = 0; i < 3; i++) {
-    const height = rng.range(0.3, 0.5);
-    const angle = (i / 3) * Math.PI * 2 + rng.range(-0.4, 0.4);
-    const lean = rng.range(0.04, 0.12);
-    const dx = Math.cos(angle) * lean;
-    const dz = Math.sin(angle) * lean;
+const PLANT_COLOR = new THREE.Color(0.3, 0.4, 0.22);
+const PETAL_COLOR = new THREE.Color(1, 1, 1);
+const WILDFLOWER_CENTER_COLOR = new THREE.Color(0.95, 0.74, 0.26);
+const POPPY_CENTER_COLOR = new THREE.Color(0.12, 0.08, 0.05);
+const POPPY_BUD_COLOR = new THREE.Color(0.55, 0.6, 0.32);
+/** Stems start this far below the plant origin, so the base stays buried on slopes. */
+const FLOWER_BASE_SINK = 0.02;
 
-    const stem = new THREE.ConeGeometry(0.012, height, 3).toNonIndexed();
-    stem.translate(0, height / 2, 0);
-    stem.rotateZ(-dx * 1.6);
-    stem.rotateX(dz * 1.6);
-    parts.push(paintGeometryColor(stem, stemColor));
+/**
+ * Paints a plant part and marks its share of the instance tint:
+ * 1 = petal or bud (takes the flower colour), 0 = stem, leaf or center (keeps its colour).
+ */
+function paintFlowerPart(
+  geometry: THREE.BufferGeometry,
+  color: THREE.Color,
+  tint: number,
+): THREE.BufferGeometry {
+  const count = geometry.attributes.position.count;
+  geometry.setAttribute('aFlowerTint', new THREE.BufferAttribute(new Float32Array(count).fill(tint), 1));
+  return paintGeometryColor(geometry, color);
+}
 
-    const head = new THREE.OctahedronGeometry(0.05, 0);
-    head.scale(1.35, 0.42, 1.35);
-    head.translate(dx * 2.2, height, dz * 2.2);
-    parts.push(paintGeometryColor(head, headColor));
+/** Merges the plant parts and sinks the base so it stays buried on slopes. */
+function mergePlant(parts: THREE.BufferGeometry[], errorMessage: string): THREE.BufferGeometry {
+  const geometry = mergeParts(parts, errorMessage);
+  geometry.translate(0, -FLOWER_BASE_SINK, 0);
+  return geometry;
+}
+
+const STEM_TILT = 1.6;
+
+/** Tilt of the stem axis around X and Z, from its lean direction. */
+function stemTilt(stem: StemSpec): { x: number; z: number } {
+  return {
+    x: Math.cos(stem.angle) * stem.lean * STEM_TILT,
+    z: Math.sin(stem.angle) * stem.lean * STEM_TILT,
+  };
+}
+
+/** Point on a leaning stem at fraction f of its height (0 = base, 1 = tip). */
+function stemPoint(stem: StemSpec, f: number): THREE.Vector3 {
+  const tilt = stemTilt(stem);
+  const h = stem.height * f;
+  return new THREE.Vector3(
+    stem.x + h * Math.sin(tilt.x),
+    h * Math.cos(tilt.x) * Math.cos(tilt.z),
+    stem.z + h * Math.cos(tilt.x) * Math.sin(tilt.z),
+  );
+}
+
+/** Adds a thin leaning stem and returns its tip. */
+function addStem(parts: THREE.BufferGeometry[], stem: StemSpec): THREE.Vector3 {
+  const tilt = stemTilt(stem);
+  const geometry = new THREE.ConeGeometry(stem.radius, stem.height, 4).toNonIndexed();
+  geometry.translate(0, stem.height / 2, 0);
+  geometry.rotateZ(-tilt.x);
+  geometry.rotateX(tilt.z);
+  geometry.translate(stem.x, 0, stem.z);
+  parts.push(paintFlowerPart(geometry, PLANT_COLOR, 0));
+  return stemPoint(stem, 1);
+}
+
+type Point3 = [number, number, number];
+
+/** Petal row: [position along the length (0..1), half width (share of width), height (share of lift)]. */
+const PETAL_ROWS: readonly (readonly [number, number, number])[] = [
+  [0, 0.22, 0],
+  [0.45, 0.5, 0.4],
+  [0.8, 0.42, 0.85],
+];
+
+/**
+ * Petal or leaf in the XZ plane, pointing along +Z and cupped upward.
+ * round = false: pointed tip; round = true: blunt, rounded tip (poppy).
+ */
+function createPetalGeometry(
+  length: number,
+  width: number,
+  lift: number,
+  round: boolean,
+): THREE.BufferGeometry {
+  const rows: Point3[][] = PETAL_ROWS.map(([along, halfWidth, height]) => [
+    [-width * halfWidth, lift * height, length * along],
+    [width * halfWidth, lift * height, length * along],
+  ]);
+  const tip: Point3[] = round
+    ? [
+        [-width * 0.18, lift, length],
+        [width * 0.18, lift, length],
+      ]
+    : [[0, lift, length]];
+  const positions: number[] = [];
+  const pushTriangle = (a: Point3, b: Point3, c: Point3): void => {
+    positions.push(...a, ...b, ...c);
+  };
+  for (let i = 0; i < rows.length - 1; i++) {
+    const [left0, right0] = rows[i];
+    const [left1, right1] = rows[i + 1];
+    pushTriangle(left0, right0, right1);
+    pushTriangle(left0, right1, left1);
   }
+  const [lastLeft, lastRight] = rows[rows.length - 1];
+  if (round) {
+    pushTriangle(lastLeft, lastRight, tip[1]);
+    pushTriangle(lastLeft, tip[1], tip[0]);
+  } else {
+    pushTriangle(lastLeft, lastRight, tip[0]);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  // Zero UVs: keeps the same attribute set as the cone and sphere parts for merging.
+  geometry.setAttribute(
+    'uv',
+    new THREE.Float32BufferAttribute(new Float32Array((positions.length / 3) * 2), 2),
+  );
+  geometry.computeVertexNormals();
+  return geometry;
+}
 
-  return mergeParts(parts, 'Unable to build poppy geometry');
+/** Adds small curved leaves spread around the plant base. */
+function addBasalLeaves(
+  parts: THREE.BufferGeometry[],
+  rng: SeededRandom,
+  count: number,
+  length: number,
+  width: number,
+): void {
+  const start = rng.range(0, Math.PI * 2);
+  for (let i = 0; i < count; i++) {
+    const leaf = createPetalGeometry(length * rng.range(0.8, 1.15), width, length * 0.2, false);
+    leaf.rotateX(-rng.range(0.35, 0.8));
+    leaf.rotateY(start + (i / count) * Math.PI * 2 + rng.range(-0.3, 0.3));
+    leaf.translate(rng.range(-0.012, 0.012), 0.015, rng.range(-0.012, 0.012));
+    parts.push(paintFlowerPart(leaf, PLANT_COLOR, 0));
+  }
+}
+
+/** Adds one small leaf along a stem, pointing outward. */
+function addStemLeaf(
+  parts: THREE.BufferGeometry[],
+  stem: StemSpec,
+  f: number,
+  length: number,
+  rng: SeededRandom,
+): void {
+  const point = stemPoint(stem, f);
+  const leaf = createPetalGeometry(length, length * 0.3, length * 0.15, false);
+  leaf.rotateX(-rng.range(0.3, 0.7));
+  const side = rng.next() < 0.5 ? 1 : -1;
+  leaf.rotateY(stem.angle + side * rng.range(0.6, 2.2));
+  leaf.translate(point.x, point.y, point.z);
+  parts.push(paintFlowerPart(leaf, PLANT_COLOR, 0));
+}
+
+/** Adds a ring of petals around a small center at the given point. */
+function addFlowerHead(
+  parts: THREE.BufferGeometry[],
+  at: THREE.Vector3,
+  spec: FlowerHeadSpec,
+  rng: SeededRandom,
+): void {
+  for (let i = 0; i < spec.petals; i++) {
+    const petal = createPetalGeometry(
+      spec.length * rng.range(0.85, 1.12),
+      spec.width,
+      spec.lift,
+      spec.round,
+    );
+    petal.rotateY(spec.angleOffset + (i / spec.petals) * Math.PI * 2 + rng.range(-0.16, 0.16));
+    petal.translate(at.x, at.y, at.z);
+    parts.push(paintFlowerPart(petal, PETAL_COLOR, 1));
+  }
+  const center = new THREE.IcosahedronGeometry(spec.centerRadius, 0);
+  center.scale(1, 0.65, 1);
+  center.translate(at.x, at.y + spec.centerRadius * 0.2, at.z);
+  parts.push(paintFlowerPart(center, spec.centerColor, 0));
+}
+
+/** Adds a closed bud at the given point. */
+function addBud(
+  parts: THREE.BufferGeometry[],
+  at: THREE.Vector3,
+  radius: number,
+  color: THREE.Color,
+  tint: number,
+): void {
+  const bud = new THREE.IcosahedronGeometry(radius, 0);
+  bud.scale(0.85, 1.35, 0.85);
+  bud.translate(at.x, at.y + radius * 0.6, at.z);
+  parts.push(paintFlowerPart(bud, color, tint));
+}
+
+/** Wildflower 1: daisy-like, two stems with narrow pointed petals around a yellow center. */
+function createDaisyGeometry(): THREE.BufferGeometry {
+  const rng = createRandom(4477);
+  const parts: THREE.BufferGeometry[] = [];
+  const stems: StemSpec[] = [
+    { x: 0, z: 0, height: rng.range(0.32, 0.42), angle: rng.range(0, Math.PI * 2), lean: rng.range(0.05, 0.12), radius: 0.008 },
+    { x: rng.range(-0.05, 0.05), z: rng.range(-0.05, 0.05), height: rng.range(0.22, 0.3), angle: rng.range(0, Math.PI * 2), lean: rng.range(0.06, 0.14), radius: 0.007 },
+  ];
+  for (const stem of stems) {
+    addFlowerHead(
+      parts,
+      addStem(parts, stem),
+      {
+        petals: 6,
+        length: 0.04,
+        width: 0.018,
+        lift: 0.012,
+        round: false,
+        centerRadius: 0.011,
+        centerColor: WILDFLOWER_CENTER_COLOR,
+        angleOffset: rng.range(0, Math.PI * 2),
+      },
+      rng,
+    );
+  }
+  addBasalLeaves(parts, rng, 4, 0.1, 0.026);
+  return mergePlant(parts, 'Unable to build daisy geometry');
+}
+
+/** Wildflower 2: three short stems with cup-shaped blossoms and rounded petals. */
+function createCupFlowerGeometry(): THREE.BufferGeometry {
+  const rng = createRandom(4479);
+  const parts: THREE.BufferGeometry[] = [];
+  const count = 3;
+  for (let i = 0; i < count; i++) {
+    const stem: StemSpec = {
+      x: rng.range(-0.05, 0.05),
+      z: rng.range(-0.05, 0.05),
+      height: rng.range(0.2, 0.34),
+      angle: (i / count) * Math.PI * 2 + rng.range(-0.4, 0.4),
+      lean: rng.range(0.06, 0.14),
+      radius: 0.007,
+    };
+    addFlowerHead(
+      parts,
+      addStem(parts, stem),
+      {
+        petals: 5,
+        length: 0.034,
+        width: 0.03,
+        lift: 0.024,
+        round: true,
+        centerRadius: 0.01,
+        centerColor: WILDFLOWER_CENTER_COLOR,
+        angleOffset: rng.range(0, Math.PI * 2),
+      },
+      rng,
+    );
+  }
+  addBasalLeaves(parts, rng, 4, 0.09, 0.028);
+  return mergePlant(parts, 'Unable to build cup flower geometry');
+}
+
+/** Wildflower 3: two stems carrying small buds along the top and a few leaves. */
+function createBudSpikeGeometry(): THREE.BufferGeometry {
+  const rng = createRandom(4480);
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 2; i++) {
+    const stem: StemSpec = {
+      x: rng.range(-0.04, 0.04),
+      z: rng.range(-0.04, 0.04),
+      height: rng.range(0.26, 0.4),
+      angle: (i / 2) * Math.PI * 2 + rng.range(-0.5, 0.5),
+      lean: rng.range(0.04, 0.1),
+      radius: 0.007,
+    };
+    addStem(parts, stem);
+    for (let b = 0; b < 4; b++) {
+      const at = stemPoint(stem, 0.55 + b * 0.14);
+      const side = b % 2 === 0 ? 1 : -1;
+      const sideAngle = stem.angle + Math.PI / 2;
+      const offset = new THREE.Vector3(
+        at.x + Math.cos(sideAngle) * 0.012 * side,
+        at.y,
+        at.z + Math.sin(sideAngle) * 0.012 * side,
+      );
+      addBud(parts, offset, 0.011, PETAL_COLOR, 1);
+    }
+    addStemLeaf(parts, stem, 0.3, 0.08, rng);
+  }
+  addBasalLeaves(parts, rng, 3, 0.09, 0.024);
+  return mergePlant(parts, 'Unable to build bud spike geometry');
+}
+
+/** Poppy 1: one open four-petal flower, one closed bud on a shorter stem, basal leaves. */
+function createPoppySingleGeometry(): THREE.BufferGeometry {
+  const rng = createRandom(4481);
+  const parts: THREE.BufferGeometry[] = [];
+  const open: StemSpec = {
+    x: 0,
+    z: 0,
+    height: rng.range(0.34, 0.44),
+    angle: rng.range(0, Math.PI * 2),
+    lean: rng.range(0.05, 0.11),
+    radius: 0.008,
+  };
+  addFlowerHead(
+    parts,
+    addStem(parts, open),
+    {
+      petals: 4,
+      length: 0.06,
+      width: 0.056,
+      lift: 0.022,
+      round: true,
+      centerRadius: 0.014,
+      centerColor: POPPY_CENTER_COLOR,
+      angleOffset: rng.range(0, Math.PI * 2),
+    },
+    rng,
+  );
+  const budStem: StemSpec = {
+    x: rng.range(-0.05, 0.05),
+    z: rng.range(-0.05, 0.05),
+    height: rng.range(0.2, 0.28),
+    angle: rng.range(0, Math.PI * 2),
+    lean: rng.range(0.06, 0.14),
+    radius: 0.007,
+  };
+  addBud(parts, addStem(parts, budStem), 0.016, POPPY_BUD_COLOR, 0);
+  addStemLeaf(parts, open, 0.35, 0.11, rng);
+  addBasalLeaves(parts, rng, 4, 0.13, 0.034);
+  return mergePlant(parts, 'Unable to build poppy geometry');
+}
+
+/** Poppy 2: two open flowers on stems of different heights, basal leaves. */
+function createPoppyPairGeometry(): THREE.BufferGeometry {
+  const rng = createRandom(4482);
+  const parts: THREE.BufferGeometry[] = [];
+  const heights = [rng.range(0.36, 0.46), rng.range(0.24, 0.32)];
+  for (let i = 0; i < 2; i++) {
+    const stem: StemSpec = {
+      x: rng.range(-0.05, 0.05),
+      z: rng.range(-0.05, 0.05),
+      height: heights[i],
+      angle: (i / 2) * Math.PI * 2 + rng.range(-0.5, 0.5),
+      lean: rng.range(0.05, 0.12),
+      radius: 0.008,
+    };
+    addFlowerHead(
+      parts,
+      addStem(parts, stem),
+      {
+        petals: 4,
+        length: 0.054,
+        width: 0.05,
+        lift: 0.02,
+        round: true,
+        centerRadius: 0.012,
+        centerColor: POPPY_CENTER_COLOR,
+        angleOffset: rng.range(0, Math.PI * 2),
+      },
+      rng,
+    );
+    if (i === 0) addStemLeaf(parts, stem, 0.35, 0.1, rng);
+  }
+  addBasalLeaves(parts, rng, 3, 0.12, 0.032);
+  return mergePlant(parts, 'Unable to build poppy pair geometry');
 }
 
 /** Shared muted flower tints (linear RGB): cream and soft yellow. */
@@ -445,15 +772,33 @@ export function createGrass(): THREE.Group {
     color: 0xffffff,
     vertexColors: true,
     roughness: 0.9,
+    side: THREE.DoubleSide,
   });
   // Same wind as the grass, with the same uniform objects, so both move in one wave.
+  // The color_vertex patch needs vertexColors and instance colors (setColorAt on every mesh):
+  // it fails at compile time if either is missing, instead of silently turning flowers white.
+  // Re-check it together with the wind patch on Three upgrades.
   flowerMaterial.onBeforeCompile = (shader) => {
     injectWind(shader, wind, FLOWER_WIND_BEGIN_GLSL);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aFlowerTint;')
+      .replace(
+        '#include <color_vertex>',
+        `#include <color_vertex>
+  // Stems, leaves and centers keep their own colour; only petals and buds take the flower tint.
+  vColor.rgb = mix( color, color * instanceColor.rgb, aFlowerTint );`,
+      );
   };
-  flowerMaterial.customProgramCacheKey = () => 'wildflower-wind';
-  const flowerMesh = new THREE.InstancedMesh(createFlowerGeometry(), flowerMaterial, flowers);
-  flowerMesh.name = 'GrassFlowers';
-  flowerMesh.onBeforeRender = syncWindTime;
+  flowerMaterial.customProgramCacheKey = () => 'wildflower-wind-v2';
+  const flowerVariants = [createDaisyGeometry, createCupFlowerGeometry, createBudSpikeGeometry].map(
+    (build, index) => {
+      const mesh = new THREE.InstancedMesh(build(), flowerMaterial, flowers);
+      mesh.name = `GrassFlowers-${index}`;
+      mesh.onBeforeRender = syncWindTime;
+      return mesh;
+    },
+  );
+  const flowerCounts = flowerVariants.map(() => 0);
   // Muted wildflower tints (linear RGB), close to the terrain palette.
   const palette: readonly (readonly [number, number, number])[] = [
     FLOWER_CREAM,
@@ -483,22 +828,31 @@ export function createGrass(): THREE.Group {
     dummy.rotation.set(0, flowerRng.range(0, Math.PI * 2), 0);
     dummy.scale.set(scale, scale * flowerRng.range(0.85, 1.2), scale);
     dummy.updateMatrix();
-    flowerMesh.setMatrixAt(flowerPlaced, dummy.matrix);
+    const variant = flowerRng.int(0, flowerVariants.length - 1);
+    const mesh = flowerVariants[variant];
+    const index = flowerCounts[variant]++;
+    mesh.setMatrixAt(index, dummy.matrix);
     const tint = palette[flowerRng.int(0, palette.length - 1)];
     const shade = flowerRng.range(0.82, 1.04);
     color.setRGB(tint[0] * shade, tint[1] * shade, tint[2] * shade);
-    flowerMesh.setColorAt(flowerPlaced, color);
+    mesh.setColorAt(index, color);
     flowerPlaced++;
   }
-  flowerMesh.count = flowerPlaced;
-  refreshInstances(flowerMesh);
-  group.add(flowerMesh);
+  flowerVariants.forEach((mesh, index) => {
+    mesh.count = flowerCounts[index];
+    refreshInstances(mesh);
+    group.add(mesh);
+  });
 
   // Poppies in the dense meadows: mostly red, with a few white and yellow ones.
   const poppyRng = createRandom(9134);
-  const poppyMesh = new THREE.InstancedMesh(createPoppyGeometry(), flowerMaterial, meadowFlowers);
-  poppyMesh.name = 'MeadowPoppies';
-  poppyMesh.onBeforeRender = syncWindTime;
+  const poppyVariants = [createPoppySingleGeometry, createPoppyPairGeometry].map((build, index) => {
+    const mesh = new THREE.InstancedMesh(build(), flowerMaterial, meadowFlowers);
+    mesh.name = `MeadowPoppies-${index}`;
+    mesh.onBeforeRender = syncWindTime;
+    return mesh;
+  });
+  const poppyCounts = poppyVariants.map(() => 0);
   const poppyRed: readonly [number, number, number] = [0.58, 0.14, 0.1];
   const poppyPalette: readonly (readonly [number, number, number])[] = [
     poppyRed,
@@ -523,16 +877,21 @@ export function createGrass(): THREE.Group {
     dummy.rotation.set(0, poppyRng.range(0, Math.PI * 2), 0);
     dummy.scale.set(scale, scale * poppyRng.range(0.9, 1.25), scale);
     dummy.updateMatrix();
-    poppyMesh.setMatrixAt(poppyPlaced, dummy.matrix);
+    const variant = poppyRng.int(0, poppyVariants.length - 1);
+    const mesh = poppyVariants[variant];
+    const index = poppyCounts[variant]++;
+    mesh.setMatrixAt(index, dummy.matrix);
     const tint = poppyPalette[poppyRng.int(0, poppyPalette.length - 1)];
     const shade = poppyRng.range(0.82, 1.04);
     color.setRGB(tint[0] * shade, tint[1] * shade, tint[2] * shade);
-    poppyMesh.setColorAt(poppyPlaced, color);
+    mesh.setColorAt(index, color);
     poppyPlaced++;
   }
-  poppyMesh.count = poppyPlaced;
-  refreshInstances(poppyMesh);
-  group.add(poppyMesh);
+  poppyVariants.forEach((mesh, index) => {
+    mesh.count = poppyCounts[index];
+    refreshInstances(mesh);
+    group.add(mesh);
+  });
 
   return group;
 }

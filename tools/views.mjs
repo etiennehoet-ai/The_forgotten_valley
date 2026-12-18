@@ -13,6 +13,7 @@ export const VIEWS = {
   temple: { label: 'temple', position: [9, 10.5, -34], lookAt: [9, 7, -52] },
   cliff: { label: 'falaises lointaines', position: [2, 2.4, 14], lookAt: [-16, 9, -45] },
   mountains: { label: 'montagnes (vue haute)', position: [0, 28, -10], lookAt: [2, 42, -160] },
+  flowers: { label: 'fleurs, gros plan', position: [3.0, 1.5, 14.4], lookAt: [4.6, 0.35, 11.6] },
 };
 
 export const DEFAULT_SHOT_VIEWS = ['spawn', 'ground', 'overview'];
