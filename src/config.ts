@@ -73,6 +73,9 @@ export const CONFIG = {
       // Size in meters of one texture repeat. Slightly above the source physical size
       // (grass 2.51 m, dirt 1.40 m) to keep close-up detail and hide tiling.
       tileMeters: { grass: 3.2, dirt: 2.0, rock: 3.5 },
+      // Larger, rotated rock repeat blended in with camera distance to hide tiling on far cliffs.
+      // fadeStart and fadeEnd are camera distances in meters; normalStrength scales the rock relief far away.
+      rockFar: { tileMeters: 11.5, fadeStart: 28, fadeEnd: 90, normalStrength: 0.35 },
       tint: { grass: 0xe6f0d0, dirt: 0xf2ece0, rock: 0xe9eef2 },
       normalStrength: { grass: 1.0, dirt: 1.0, rock: 1.0 },
       roughness: { grass: 0.95, dirt: 0.96, rock: 0.92 },
@@ -140,6 +143,8 @@ export const CONFIG = {
       spawnZ: 24,
       startZ: 40,
       flagstoneSpacing: 0.82,
+      // Size in meters of one stone texture repeat on the flagstones and trail stones.
+      stoneTextureMeters: 0.8,
     },
     temple: {
       z: -52,
@@ -207,11 +212,11 @@ export const CONFIG = {
     grass: {
       tufts: 3000,
       entranceTufts: 72,
-      flowers: 420,
+      flowers: 340,
       // Dense meadow patches (see Grass.ts): extra tufts and poppies packed into a few open spots.
       // Set both to 0 to turn the dense patches off.
       meadowTufts: 1500,
-      meadowFlowers: 200,
+      meadowFlowers: 150,
       // Side-to-side sway of the 3D grass blades at the tip, in metres. 0 turns the wind off.
       windStrength: 0.055,
     },
@@ -220,6 +225,20 @@ export const CONFIG = {
       nearCount: 20,
       farCount: 18,
       centerZ: -10,
+      // World-space rock detail and horizontal strata for the low-poly mountain bands.
+      // rockTileMeters: size of one rock texture repeat; strataMeters: average height of one layer.
+      // Colors are sRGB hex values: rock and strata tones, and the lower-slope tint up to footHeight.
+      material: {
+        rockTileMeters: 16,
+        strataMeters: 9,
+        strataStrength: 0.75,
+        footHeight: 18,
+        // Share of the mountain colour that remains at the fog limit (1 = hidden by fog).
+        hazeMax: 0.68,
+        foothill: { rock: 0x5e7363, strata: 0x8f9180, foot: 0x4a6547 },
+        near: { rock: 0x5d7369, strata: 0xa3a28e, foot: 0x4f6a57 },
+        far: { rock: 0x6b8599, strata: 0xb2c2ca, foot: 0x819baa },
+      },
     },
   },
   player: {

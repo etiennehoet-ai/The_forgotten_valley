@@ -49,8 +49,8 @@ const BLADE_LEVELS = 3;
 /** Blade normal tilt away from vertical, toward the outside of the tuft. */
 const BLADE_NORMAL_TILT = 0.35;
 /** Raw linear vertex colours, multiplied by the instance tint set in writeTuft. */
-const TUFT_BASE_COLOR: readonly [number, number, number] = [0.45, 0.52, 0.42];
-const TUFT_TIP_COLOR: readonly [number, number, number] = [0.87, 0.9, 0.8];
+const TUFT_BASE_COLOR: readonly [number, number, number] = [0.44, 0.49, 0.4];
+const TUFT_TIP_COLOR: readonly [number, number, number] = [0.8, 0.82, 0.72];
 /** Blade roots start this far below the tuft origin, so the base stays buried on slopes. */
 const TUFT_BASE_SINK = 0.05;
 /** Half-distance between the terrain samples that give each tuft its slope. */
@@ -157,7 +157,7 @@ function createTuftGeometry(): THREE.BufferGeometry {
 function createFlowerGeometry(): THREE.BufferGeometry {
   const rng = createRandom(4477);
   const parts: THREE.BufferGeometry[] = [];
-  const stemColor = new THREE.Color(0.33, 0.48, 0.24);
+  const stemColor = new THREE.Color(0.3, 0.38, 0.22);
   const headColor = new THREE.Color(1, 1, 1);
 
   for (let i = 0; i < 3; i++) {
@@ -173,7 +173,7 @@ function createFlowerGeometry(): THREE.BufferGeometry {
     stem.rotateX(dz * 1.6);
     parts.push(paintGeometryColor(stem, stemColor));
 
-    const head = new THREE.OctahedronGeometry(0.06, 0);
+    const head = new THREE.OctahedronGeometry(0.045, 0);
     head.scale(1.15, 0.7, 1.15);
     head.translate(dx * 2.2, height, dz * 2.2);
     parts.push(paintGeometryColor(head, headColor));
@@ -186,7 +186,7 @@ function createFlowerGeometry(): THREE.BufferGeometry {
 function createPoppyGeometry(): THREE.BufferGeometry {
   const rng = createRandom(4478);
   const parts: THREE.BufferGeometry[] = [];
-  const stemColor = new THREE.Color(0.3, 0.45, 0.22);
+  const stemColor = new THREE.Color(0.28, 0.36, 0.2);
   const headColor = new THREE.Color(1, 1, 1);
 
   for (let i = 0; i < 3; i++) {
@@ -202,7 +202,7 @@ function createPoppyGeometry(): THREE.BufferGeometry {
     stem.rotateX(dz * 1.6);
     parts.push(paintGeometryColor(stem, stemColor));
 
-    const head = new THREE.OctahedronGeometry(0.065, 0);
+    const head = new THREE.OctahedronGeometry(0.05, 0);
     head.scale(1.35, 0.42, 1.35);
     head.translate(dx * 2.2, height, dz * 2.2);
     parts.push(paintGeometryColor(head, headColor));
@@ -210,6 +210,10 @@ function createPoppyGeometry(): THREE.BufferGeometry {
 
   return mergeParts(parts, 'Unable to build poppy geometry');
 }
+
+/** Shared muted flower tints (linear RGB): cream and soft yellow. */
+const FLOWER_CREAM: readonly [number, number, number] = [0.82, 0.8, 0.72];
+const FLOWER_YELLOW: readonly [number, number, number] = [0.82, 0.74, 0.44];
 
 /** Low-frequency meadow patches: values near 0 are thin ground, near 1 are dense meadows. */
 function meadowPatchNoise(x: number, z: number): number {
@@ -365,15 +369,16 @@ export function createGrass(): THREE.Group {
     tuftMesh.setMatrixAt(index, dummy.matrix);
 
     // Linear-space HSL (Three's working colour space), tuned with the vertex gradient above.
+    // Muted, varied greens (olive to straw) so the tufts match the natural terrain palette.
     const dry = valueNoise2D(x * 0.2 - 6.1, z * 0.2 + 2.4);
     if (denseMeadow) {
-      color.setHSL(rng.range(0.24, 0.32), rng.range(0.55, 0.72), rng.range(0.27, 0.38));
+      color.setHSL(rng.range(0.2, 0.29), rng.range(0.3, 0.42), rng.range(0.26, 0.37));
     } else if (dry > 0.58) {
-      color.setHSL(rng.range(0.13, 0.2), rng.range(0.42, 0.56), rng.range(0.27, 0.38));
+      color.setHSL(rng.range(0.11, 0.18), rng.range(0.26, 0.38), rng.range(0.26, 0.37));
     } else if (patch < 0.45) {
-      color.setHSL(rng.range(0.22, 0.3), rng.range(0.46, 0.6), rng.range(0.17, 0.25));
+      color.setHSL(rng.range(0.17, 0.26), rng.range(0.26, 0.38), rng.range(0.17, 0.25));
     } else {
-      color.setHSL(rng.range(0.19, 0.28), rng.range(0.46, 0.62), rng.range(0.21, 0.33));
+      color.setHSL(rng.range(0.14, 0.25), rng.range(0.26, 0.4), rng.range(0.2, 0.32));
     }
     tuftMesh.setColorAt(index, color);
   };
@@ -449,12 +454,13 @@ export function createGrass(): THREE.Group {
   const flowerMesh = new THREE.InstancedMesh(createFlowerGeometry(), flowerMaterial, flowers);
   flowerMesh.name = 'GrassFlowers';
   flowerMesh.onBeforeRender = syncWindTime;
+  // Muted wildflower tints (linear RGB), close to the terrain palette.
   const palette: readonly (readonly [number, number, number])[] = [
-    [0.96, 0.95, 0.9],
-    [1.0, 0.9, 0.45],
-    [1.0, 0.72, 0.8],
-    [0.82, 0.72, 0.95],
-    [1.0, 0.72, 0.4],
+    FLOWER_CREAM,
+    FLOWER_YELLOW,
+    [0.82, 0.62, 0.63],
+    [0.66, 0.6, 0.74],
+    [0.8, 0.62, 0.42],
   ];
   let flowerPlaced = 0;
   let flowerAttempts = 0;
@@ -479,7 +485,8 @@ export function createGrass(): THREE.Group {
     dummy.updateMatrix();
     flowerMesh.setMatrixAt(flowerPlaced, dummy.matrix);
     const tint = palette[flowerRng.int(0, palette.length - 1)];
-    color.setRGB(tint[0], tint[1], tint[2]);
+    const shade = flowerRng.range(0.82, 1.04);
+    color.setRGB(tint[0] * shade, tint[1] * shade, tint[2] * shade);
     flowerMesh.setColorAt(flowerPlaced, color);
     flowerPlaced++;
   }
@@ -492,14 +499,13 @@ export function createGrass(): THREE.Group {
   const poppyMesh = new THREE.InstancedMesh(createPoppyGeometry(), flowerMaterial, meadowFlowers);
   poppyMesh.name = 'MeadowPoppies';
   poppyMesh.onBeforeRender = syncWindTime;
-  const poppyRed: readonly [number, number, number] = [0.85, 0.08, 0.05];
+  const poppyRed: readonly [number, number, number] = [0.58, 0.14, 0.1];
   const poppyPalette: readonly (readonly [number, number, number])[] = [
     poppyRed,
     poppyRed,
     poppyRed,
-    poppyRed,
-    [0.96, 0.95, 0.9],
-    [1.0, 0.9, 0.45],
+    FLOWER_CREAM,
+    FLOWER_YELLOW,
   ];
   let poppyPlaced = 0;
   let poppyAttempts = 0;
@@ -519,7 +525,8 @@ export function createGrass(): THREE.Group {
     dummy.updateMatrix();
     poppyMesh.setMatrixAt(poppyPlaced, dummy.matrix);
     const tint = poppyPalette[poppyRng.int(0, poppyPalette.length - 1)];
-    color.setRGB(tint[0], tint[1], tint[2]);
+    const shade = poppyRng.range(0.82, 1.04);
+    color.setRGB(tint[0] * shade, tint[1] * shade, tint[2] * shade);
     poppyMesh.setColorAt(poppyPlaced, color);
     poppyPlaced++;
   }

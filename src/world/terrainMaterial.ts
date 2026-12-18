@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
+import { GLSL_VALUE_NOISE } from './shaderNoise';
 import { createTerrainMask } from './terrainMask';
 
 export type TerrainRenderMode = 'old' | 'zone' | 'new';
@@ -214,7 +215,7 @@ function createTerrainPbrMaterial(sets: Record<TerrainTextureKey, TerrainTexture
   mask: THREE.DataTexture;
   uZoneMode: { value: number };
 } {
-  const { tileMeters, tint, normalStrength, roughness, testZone } = materialConfig;
+  const { tileMeters, rockFar, tint, normalStrength, roughness, testZone } = materialConfig;
   const mask = createTerrainMask();
 
   const uniforms = {
@@ -236,6 +237,9 @@ function createTerrainPbrMaterial(sets: Record<TerrainTextureKey, TerrainTexture
         1 / tileMeters.rock,
       ),
     },
+    uRockFarScale: { value: 1 / rockFar.tileMeters },
+    uRockFarFade: { value: new THREE.Vector2(rockFar.fadeStart, rockFar.fadeEnd) },
+    uRockFarNormal: { value: rockFar.normalStrength },
     uGrassTint: { value: new THREE.Color(tint.grass) },
     uDirtTint: { value: new THREE.Color(tint.dirt) },
     uRockTint: { value: new THREE.Color(tint.rock) },
@@ -288,7 +292,7 @@ vTerrainWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`,
         `normal = normalize(mat3(viewMatrix) * normalize(mix(terrainGeoNormal, terrainWorldNormal, terrainBlendAmount)));`,
       );
   };
-  material.customProgramCacheKey = () => 'terrain-pbr-v4';
+  material.customProgramCacheKey = () => 'terrain-pbr-v6';
 
   return { material, mask, uZoneMode: uniforms.uZoneMode };
 }
@@ -310,6 +314,9 @@ uniform sampler2D tTerrainMask;
 
 uniform float uMaskExtent;
 uniform vec3 uTileScale;
+uniform float uRockFarScale;
+uniform vec2 uRockFarFade;
+uniform float uRockFarNormal;
 uniform vec3 uGrassTint;
 uniform vec3 uDirtTint;
 uniform vec3 uRockTint;
@@ -332,26 +339,11 @@ vec3 terrainWorldNormal;
 float terrainRoughness;
 float terrainBlendAmount;
 
-float terrainHash(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-
-float terrainNoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  float a = terrainHash(i);
-  float b = terrainHash(i + vec2(1.0, 0.0));
-  float c = terrainHash(i + vec2(0.0, 1.0));
-  float d = terrainHash(i + vec2(1.0, 1.0));
-  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
+${GLSL_VALUE_NOISE}
 
 // Two octaves: enough for material edges and large-scale variation.
 float terrainFbm(vec2 p) {
-  return terrainNoise(p) * 0.65 + terrainNoise(p * 2.03 + vec2(7.7, 1.3)) * 0.35;
+  return worldNoise(p) * 0.65 + worldNoise(p * 2.03 + vec2(7.7, 1.3)) * 0.35;
 }
 
 // Tangent direction of a world axis projected on the surface plane.
@@ -372,7 +364,7 @@ float terrainZoneBlend(vec2 p) {
   if (uZoneMode < 0.5) return 1.0;
   vec2 d = p - uZoneCenter;
   float warp = (terrainFbm(p * 0.05 + vec2(9.1, 2.4)) - 0.5) * 2.0 * uZoneWarp
-    + (terrainNoise(p * 0.17 + vec2(-2.2, 6.8)) - 0.5) * 1.4;
+    + (worldNoise(p * 0.17 + vec2(-2.2, 6.8)) - 0.5) * 1.4;
   return 1.0 - smoothstep(uZoneInner, uZoneOuter, length(d) + warp);
 }
 `;
@@ -432,13 +424,13 @@ terrainLeafPatch = max(
   terrainLeafPatch,
   smoothstep(uLeafBandLow, uLeafBandHigh, terrainBand) * uLeafBandWeight
 );
-float terrainLeafSpeck = terrainNoise(terrainP * uLeafSpeckLarge + vec2(1.1, 7.3));
-float terrainLeafSpeck2 = terrainNoise(terrainP * uLeafSpeckSmall + vec2(4.7, 2.2));
+float terrainLeafSpeck = worldNoise(terrainP * uLeafSpeckLarge + vec2(1.1, 7.3));
+float terrainLeafSpeck2 = worldNoise(terrainP * uLeafSpeckSmall + vec2(4.7, 2.2));
 float terrainLeafDots = smoothstep(uLeafDotsLow, uLeafDotsHigh, terrainLeafSpeck * 0.6 + terrainLeafSpeck2 * 0.4);
 float terrainLeaves = terrainLeafPatch * terrainLeafDots * (1.0 - terrainRock) * (1.0 - uLeafDirtFade * terrainDirt);
 
 // Small pebbles: grey dots on dirt, bare earth and short grass, with a dark rim.
-float terrainPebbleNoise = terrainNoise(terrainP * uPebbleScale + vec2(3.3, 8.1));
+float terrainPebbleNoise = worldNoise(terrainP * uPebbleScale + vec2(3.3, 8.1));
 float terrainPebblePatch = smoothstep(
   uPebblePatchLow,
   uPebblePatchHigh,
@@ -455,8 +447,8 @@ float terrainPebbleRim = smoothstep(uPebbleRimLow, uPebbleRimHigh, terrainPebble
 
 // World-space UVs with a slow domain warp to break texture repetition.
 vec2 terrainWarp = vec2(
-  terrainNoise(terrainP * 0.055 + vec2(0.0, 3.7)),
-  terrainNoise(terrainP * 0.055 + vec2(5.2, 1.3))
+  worldNoise(terrainP * 0.055 + vec2(0.0, 3.7)),
+  worldNoise(terrainP * 0.055 + vec2(5.2, 1.3))
 ) - 0.5;
 vec2 terrainQ = terrainP + terrainWarp * 3.0;
 vec3 terrainRP = vec3(terrainQ.x, vTerrainWorldPos.y, terrainQ.y);
@@ -470,6 +462,9 @@ float terrainSideW = pow(max(abs(terrainN.x), abs(terrainN.z)), 4.0);
 float terrainRockNorm = 1.0 / (terrainTopW + terrainSideW + 1e-5);
 float terrainXSide = step(abs(terrainN.z), abs(terrainN.x));
 vec2 terrainUvRockSide = mix(terrainRP.xy, terrainRP.zy, terrainXSide) * uTileScale.z + vec2(0.23, 0.61);
+// Far rock: larger repeat with rotated UVs breaks the tiling on distant cliffs.
+vec2 terrainUvRockFarTop = terrainUvRockTop.yx * uRockFarScale + vec2(0.37, 0.19);
+vec2 terrainUvRockFarSide = terrainUvRockSide.yx * uRockFarScale + vec2(0.37, 0.19);
 vec3 terrainRockSideU = mix(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), terrainXSide);
 
 // Base colors.
@@ -482,16 +477,28 @@ vec3 terrainRockCol = (
   texture2D(tRockColor, terrainUvRockTop).rgb * terrainTopW
   + texture2D(tRockColor, terrainUvRockSide).rgb * terrainSideW
 ) * terrainRockNorm;
+vec3 terrainRockFarCol = (
+  texture2D(tRockColor, terrainUvRockFarTop).rgb * terrainTopW
+  + texture2D(tRockColor, terrainUvRockFarSide).rgb * terrainSideW
+) * terrainRockNorm;
+float terrainRockPatch = terrainFbm(terrainP * 0.05 + vec2(3.7, 1.9));
+float terrainCameraDistance = distance(vTerrainWorldPos, cameraPosition);
+float terrainRockFar = smoothstep(uRockFarFade.x, uRockFarFade.y, terrainCameraDistance);
+// Distance blend, eased by a slow noise so near detail stays in irregular patches.
+terrainRockCol = mix(terrainRockCol, terrainRockFarCol, terrainRockFar * (0.6 + 0.4 * terrainRockPatch));
+// Strata: slow horizontal layers and weather stains break the uniform rock look.
+float terrainRockStrat = terrainFbm(vec2((terrainP.x * 0.6 + terrainP.y * 0.8) * 0.045, vTerrainWorldPos.y * 0.22) + vec2(2.3, 6.1));
+terrainRockCol *= mix(0.8, 1.14, terrainRockStrat) * mix(vec3(1.0), vec3(1.1, 1.05, 0.95), terrainRockPatch);
 
 // Slow brightness variation hides large-scale repetition.
 float terrainMacroA = terrainFbm(terrainP * 0.035 + vec2(1.7, 4.9));
-float terrainMacroB = terrainNoise(terrainP * 0.115 + vec2(-3.1, 8.2));
+float terrainMacroB = worldNoise(terrainP * 0.115 + vec2(-3.1, 8.2));
 float terrainBright =
   1.0 + (terrainMacroA - 0.5) * 2.0 * uMacroStrength + (terrainMacroB - 0.5) * uMacroStrength;
 
 // Large-scale meadow variation: dry patches and darker forest floor.
 float terrainDry = smoothstep(0.52, 0.82, terrainMacroA);
-float terrainForest = smoothstep(0.5, 0.8, terrainNoise(terrainP * 0.045 + vec2(11.3, 4.7)));
+float terrainForest = smoothstep(0.5, 0.8, worldNoise(terrainP * 0.045 + vec2(11.3, 4.7)));
 vec3 terrainGrassTint = uGrassTint
   * mix(vec3(1.0), vec3(1.22, 1.06, 0.72), terrainDry)
   * mix(vec3(1.0), vec3(0.74, 0.84, 0.74), terrainForest);
@@ -558,8 +565,9 @@ vec3 terrainDirtN = terrainPerturb(
   terrainProject(vec3(0.0, 0.0, 1.0), terrainN)
 );
 
+float terrainRockRelief = uNormalStrength.z * mix(1.0, uRockFarNormal, terrainRockFar);
 vec3 terrainRockTopMap = texture2D(tRockNormal, terrainUvRockTop).xyz * 2.0 - 1.0;
-terrainRockTopMap.xy *= uNormalStrength.z;
+terrainRockTopMap.xy *= terrainRockRelief;
 vec3 terrainRockTopN = terrainPerturb(
   terrainRockTopMap,
   terrainN,
@@ -568,7 +576,7 @@ vec3 terrainRockTopN = terrainPerturb(
 );
 
 vec3 terrainRockSideMap = texture2D(tRockNormal, terrainUvRockSide).xyz * 2.0 - 1.0;
-terrainRockSideMap.xy *= uNormalStrength.z;
+terrainRockSideMap.xy *= terrainRockRelief;
 vec3 terrainRockSideN = terrainPerturb(
   terrainRockSideMap,
   terrainN,

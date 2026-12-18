@@ -17,11 +17,23 @@ interface StoneSpec {
 interface StoneLook {
   saturation: readonly [number, number];
   lightness: readonly [number, number];
+  /** Share of stones tinted with moss. */
+  mossChance: number;
   lift: number;
+}
+
+interface PathMaterialState {
+  material: THREE.MeshStandardMaterial;
+  textures: THREE.Texture[];
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
 const SLOPE_SAMPLE = 0.7;
+const MOSS_TINT = new THREE.Color(0x6b7a3f);
+const STONE_HUE: readonly [number, number] = [0.07, 0.13];
+
+let pathState: PathMaterialState | null = null;
+let disposed = false;
 
 /**
  * Stone paving along the main path and the secondary trail to the viewpoint.
@@ -32,21 +44,24 @@ export function createPath(): THREE.Group {
   const group = new THREE.Group();
   group.name = 'Path';
 
-  const geometry = new THREE.CylinderGeometry(0.5, 0.5, 0.12, 7);
+  const geometry = createStoneGeometry(1 / CONFIG.world.path.stoneTextureMeters);
+  // Warm grey tone used while the rock textures load, or if loading fails.
   const material = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: 0x8f897c,
     roughness: 1,
     flatShading: true,
   });
 
   const stoneLook: StoneLook = {
-    saturation: [0.08, 0.16],
-    lightness: [0.4, 0.55],
+    saturation: [0.05, 0.14],
+    lightness: [0.75, 1.0],
+    mossChance: 0.18,
     lift: 0.012,
   };
   const pebbleLook: StoneLook = {
-    saturation: [0.05, 0.11],
-    lightness: [0.33, 0.5],
+    saturation: [0.04, 0.11],
+    lightness: [0.62, 0.9],
+    mossChance: 0.1,
     lift: 0.006,
   };
 
@@ -75,8 +90,91 @@ export function createPath(): THREE.Group {
     pebbleLook,
   );
 
+  attachPathMaterial([mainStones, trailStones, pebbles], material);
   group.add(mainStones, trailStones, pebbles);
   return group;
+}
+
+/**
+ * Slab geometry: a slightly tapered seven-sided cylinder with an irregular outline.
+ * The outline jitter depends on the vertex angle, so cap and side vertices stay aligned.
+ */
+function createStoneGeometry(uvScale: number): THREE.CylinderGeometry {
+  const geometry = new THREE.CylinderGeometry(0.47, 0.5, 0.12, 7);
+  const position = geometry.attributes.position;
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const z = position.getZ(i);
+    if (Math.hypot(x, z) > 0.3) {
+      const angle = Math.atan2(z, x);
+      const scale = 1 + 0.07 * Math.sin(angle * 2 + 1.3) + 0.04 * Math.sin(angle * 5 - 0.4);
+      position.setX(i, x * scale);
+      position.setZ(i, z * scale);
+      if (y > 0) position.setY(i, y + 0.01 * Math.sin(angle * 3 + 0.5));
+    }
+    uv.setXY(i, 0.5 + (uv.getX(i) - 0.5) * uvScale, 0.5 + (uv.getY(i) - 0.5) * uvScale);
+  }
+  // Normals stay from the base cylinder: the material uses flat shading.
+  return geometry;
+}
+
+/**
+ * Loads the terrain rock textures and swaps the stones to a textured material.
+ * The plain material stays in place if loading fails.
+ */
+function attachPathMaterial(meshes: THREE.InstancedMesh[], fallback: THREE.MeshStandardMaterial): void {
+  disposed = false;
+  const loader = new THREE.TextureLoader();
+  const base = import.meta.env.BASE_URL;
+  const files = CONFIG.world.terrainMaterial.textures.rock;
+  const load = (path: string): Promise<THREE.Texture> => loader.loadAsync(`${base}${path}`);
+
+  void Promise.all([load(files.color), load(files.normal), load(files.orm)])
+    .then(([color, normal, orm]) => {
+      if (disposed) {
+        for (const texture of [color, normal, orm]) texture.dispose();
+        return;
+      }
+      // Base color only is sRGB. Normal and packed AO/roughness stay in NoColorSpace (linear data).
+      color.colorSpace = THREE.SRGBColorSpace;
+      normal.colorSpace = THREE.NoColorSpace;
+      orm.colorSpace = THREE.NoColorSpace;
+      for (const [kind, map] of Object.entries({ color, normal, orm })) {
+        map.wrapS = THREE.RepeatWrapping;
+        map.wrapT = THREE.RepeatWrapping;
+        map.anisotropy = CONFIG.world.terrainMaterial.anisotropy;
+        map.name = `path_stone_${kind}`;
+      }
+      const material = new THREE.MeshStandardMaterial({
+        map: color,
+        normalMap: normal,
+        roughnessMap: orm,
+        aoMap: orm,
+        roughness: 1,
+        metalness: 0,
+        flatShading: true,
+        normalScale: new THREE.Vector2(0.8, 0.8),
+        aoMapIntensity: 0.6,
+      });
+      material.name = 'PathStone';
+      pathState = { material, textures: [color, normal, orm] };
+      for (const mesh of meshes) mesh.material = material;
+      fallback.dispose();
+    })
+    .catch((error: unknown) => {
+      console.warn('[path] Unable to load stone textures, keeping plain material.', error);
+    });
+}
+
+/** Releases the textured stone material and its textures. */
+export function disposePathMaterial(): void {
+  disposed = true;
+  if (!pathState) return;
+  pathState.material.dispose();
+  for (const texture of pathState.textures) texture.dispose();
+  pathState = null;
 }
 
 /** Soft ground darkening around each stone base (dalles du chemin et du sentier). */
@@ -122,10 +220,13 @@ function buildStoneMesh(
     mesh.setMatrixAt(index, dummy.matrix);
 
     color.setHSL(
-      rng.range(0.09, 0.13),
+      rng.range(STONE_HUE[0], STONE_HUE[1]),
       rng.range(look.saturation[0], look.saturation[1]),
       rng.range(look.lightness[0], look.lightness[1]),
     );
+    if (rng.next() < look.mossChance) {
+      color.lerp(MOSS_TINT, rng.range(0.2, 0.55));
+    }
     mesh.setColorAt(index, color);
   });
 

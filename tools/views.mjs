@@ -11,6 +11,8 @@ export const VIEWS = {
   overview: { label: 'vue ensemble', position: [-8, 12, 8], lookAt: [-10, 0, -8] },
   rock: { label: 'rocher, gros plan', position: [-2.5, 1.8, 14.5], lookAt: [-5.5, 0.4, 11] },
   temple: { label: 'temple', position: [9, 10.5, -34], lookAt: [9, 7, -52] },
+  cliff: { label: 'falaises lointaines', position: [2, 2.4, 14], lookAt: [-16, 9, -45] },
+  mountains: { label: 'montagnes (vue haute)', position: [0, 28, -10], lookAt: [2, 42, -160] },
 };
 
 export const DEFAULT_SHOT_VIEWS = ['spawn', 'ground', 'overview'];

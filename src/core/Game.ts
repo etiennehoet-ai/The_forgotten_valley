@@ -9,6 +9,8 @@ import { createLighting, type Lighting } from '../world/Lighting';
 import type { WorldModels } from '../world/modelAssets';
 import { disposeBamboo } from '../world/Bamboo';
 import { disposeBushes } from '../world/Bushes';
+import { disposeMountains } from '../world/Mountains';
+import { disposePathMaterial } from '../world/Path';
 import { disposeRockMaterial } from '../world/rockMaterial';
 import { getSpawnPoint } from '../world/terrainData';
 import { cycleTerrainMode, disposeTerrainMaterial } from '../world/terrainMaterial';
@@ -106,6 +108,8 @@ export class Game {
     this.input.dispose();
     disposeTerrainMaterial();
     disposeRockMaterial();
+    disposePathMaterial();
+    disposeMountains();
     disposeBushes();
     disposeBamboo();
 
