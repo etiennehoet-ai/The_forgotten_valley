@@ -1,14 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { lerp, smoothstep, valueNoise2D } from '../utils/math';
-import {
-  distanceToPath,
-  distanceToTemple,
-  distanceToTrail,
-  TEMPLE_Z,
-  terrainHeight,
-  trailPoint,
-} from './terrainData';
+import { courtyardDirtMask, pathDirtMask, terrainHeight, trailDirtMask } from './terrainData';
 
 const world = CONFIG.world;
 
@@ -43,29 +36,6 @@ const HEIGHT_GRID = 128;
 const RIDGE_START = 24;
 const RIDGE_END = 46;
 const RIDGE_MARGIN = 4;
-
-/** Trail dirt reach: half-width + edge noise (0.4 m) + edge fade (0.8 m) + safety margin. */
-const TRAIL_MARGIN = world.trail.halfWidth + 2;
-
-const TRAIL_BOUNDS = (() => {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minZ = Infinity;
-  let maxZ = -Infinity;
-  for (let i = 0; i <= 32; i++) {
-    const point = trailPoint(i / 32);
-    minX = Math.min(minX, point.x);
-    maxX = Math.max(maxX, point.x);
-    minZ = Math.min(minZ, point.z);
-    maxZ = Math.max(maxZ, point.z);
-  }
-  return {
-    minX: minX - TRAIL_MARGIN,
-    maxX: maxX + TRAIL_MARGIN,
-    minZ: minZ - TRAIL_MARGIN,
-    maxZ: maxZ + TRAIL_MARGIN,
-  };
-})();
 
 function buildCoarseHeights(extent: number): Float32Array {
   const line = HEIGHT_GRID + 1;
@@ -107,15 +77,10 @@ export function createTerrainMask(): THREE.DataTexture {
   const extent = world.terrain.visualSize;
   const data = new Uint8Array(MASK_RESOLUTION * MASK_RESOLUTION * 4);
   const coarseHeights = buildCoarseHeights(extent);
-  const { halfWidth, startZ } = world.path;
-  const { halfWidth: trailHalfWidth } = world.trail;
-  const { plateauRadius } = world.temple;
 
   let offset = 0;
   for (let iz = 0; iz < MASK_RESOLUTION; iz++) {
     const z = ((iz + 0.5) / MASK_RESOLUTION - 0.5) * extent;
-    const pathMask =
-      smoothstep(TEMPLE_Z - 7.5, TEMPLE_Z - 4.5, z) * (1 - smoothstep(startZ + 2, startZ + 8, z));
 
     for (let ix = 0; ix < MASK_RESOLUTION; ix++) {
       const x = ((ix + 0.5) / MASK_RESOLUTION - 0.5) * extent;
@@ -127,28 +92,8 @@ export function createTerrainMask(): THREE.DataTexture {
           : approxY;
       const dryNoise = valueNoise2D(x * 0.2 - 6.1, z * 0.2 + 2.4);
 
-      // Dirt: worn path, trail and courtyard, with the same irregular edges as the vertex paint.
-      const pathEdge = halfWidth + (valueNoise2D(x * 0.38 + 4.1, z * 0.38 - 2.3) - 0.5) * 1.2;
-      const pathDirt =
-        (1 - smoothstep(pathEdge * 0.72, pathEdge + 1.25, distanceToPath(x, z))) * pathMask;
-
-      // The trail only reaches a few meters around its curve; elsewhere the dirt value is zero.
-      let trailDirt = 0;
-      if (
-        x > TRAIL_BOUNDS.minX &&
-        x < TRAIL_BOUNDS.maxX &&
-        z > TRAIL_BOUNDS.minZ &&
-        z < TRAIL_BOUNDS.maxZ
-      ) {
-        const trailEdge =
-          trailHalfWidth + (valueNoise2D(x * 0.45 - 3.3, z * 0.45 + 1.6) - 0.5) * 0.8;
-        trailDirt =
-          (1 - smoothstep(trailEdge * 0.55, trailEdge + 0.8, distanceToTrail(x, z))) * pathMask;
-      }
-
-      const courtyard =
-        1 - smoothstep(plateauRadius - 0.5, plateauRadius + 2.5, distanceToTemple(x, z));
-      const dirt = Math.max(pathDirt, trailDirt, courtyard * 0.7);
+      // Dirt: worn path, trail and courtyard, with the same soft edges as the vertex paint.
+      const dirt = Math.max(pathDirtMask(x, z), trailDirtMask(x, z), courtyardDirtMask(x, z) * 0.7);
 
       // Exposed rock on high ridges (slope rock is computed per pixel from the world normal).
       const ridgeRock = smoothstep(RIDGE_START, RIDGE_END, y) * (0.3 + 0.35 * dryNoise);

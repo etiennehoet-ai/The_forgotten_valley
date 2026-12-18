@@ -82,6 +82,58 @@ export const CONFIG = {
       anisotropy: 4,
       // Spatial blend from the old vertex-color look to the new material inside this zone.
       testZone: { centerX: -14, centerZ: -8, innerRadius: 20, outerRadius: 42, warp: 6 },
+      // Extra ground zones layered over the grass and dirt.
+      // Scales are noise cells per metre, thresholds are noise values (0..1), weights are blend strengths (0..1).
+      // Tints multiply the texture color; colors are sRGB hex values, like tint above.
+      zones: {
+        // Bare earth patches in the meadow.
+        bareEarth: {
+          scale: 0.075,
+          edge: 0.15,
+          threshold: { low: 0.66, high: 0.86 },
+          weight: 0.7,
+        },
+        // Short, trampled grass: patches in the meadow and a band along the dirt edges.
+        shortGrass: {
+          scale: 0.09,
+          threshold: { low: 0.45, high: 0.75 },
+          edgeBand: { low: 0.15, high: 0.7, weight: 0.85 },
+          uvScale: 1.65,
+          tint: [1.1, 1.06, 0.84],
+          weight: 0.5,
+          normalScale: 0.35,
+        },
+        // Dead leaves: warm speckles on the forest floor and along the dirt edges.
+        leaves: {
+          scale: 0.07,
+          edge: 0.12,
+          threshold: { low: 0.46, high: 0.76 },
+          edgeBand: { low: 0.2, high: 0.75, weight: 0.8 },
+          speckScale: { large: 3.2, small: 6.5 },
+          dots: { low: 0.38, high: 0.68 },
+          dirtFade: 0.6,
+          colors: { dark: 0x865d30, mid: 0xaa8142, highlight: 0xb58945 },
+          highlightThreshold: { low: 0.72, high: 0.92 },
+          weight: 0.85,
+          roughness: 0.9,
+          roughnessWeight: 0.6,
+        },
+        // Small pebbles: grey dots on dirt, bare earth and short grass, with a dark rim.
+        pebbles: {
+          scale: 6.5,
+          patchScale: 0.42,
+          patchThreshold: { low: 0.35, high: 0.7 },
+          ground: { dirt: 0.9, bareEarth: 0.6, shortGrass: 0.35 },
+          core: { low: 0.74, high: 0.82 },
+          rim: { low: 0.64, high: 0.74 },
+          rimDark: 0.35,
+          uvScale: 1.4,
+          tint: [0.78, 0.76, 0.7],
+          weight: 0.85,
+          roughness: 0.85,
+          normalScale: 0.6,
+        },
+      },
     },
     path: {
       halfWidth: 1.6,

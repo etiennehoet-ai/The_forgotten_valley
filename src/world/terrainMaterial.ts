@@ -6,6 +6,75 @@ export type TerrainRenderMode = 'old' | 'zone' | 'new';
 
 const MODES: readonly TerrainRenderMode[] = ['old', 'zone', 'new'];
 const materialConfig = CONFIG.world.terrainMaterial;
+const zoneConfig = materialConfig.zones;
+
+/**
+ * Extra ground zone settings passed to the shader, keyed by uniform name.
+ * The same table builds the uniforms and their GLSL declarations, so names cannot drift apart.
+ */
+const zoneValues = {
+  uBareScale: zoneConfig.bareEarth.scale,
+  uBareEdge: zoneConfig.bareEarth.edge,
+  uBareLow: zoneConfig.bareEarth.threshold.low,
+  uBareHigh: zoneConfig.bareEarth.threshold.high,
+  uBareWeight: zoneConfig.bareEarth.weight,
+  uShortScale: zoneConfig.shortGrass.scale,
+  uShortLow: zoneConfig.shortGrass.threshold.low,
+  uShortHigh: zoneConfig.shortGrass.threshold.high,
+  uShortBandLow: zoneConfig.shortGrass.edgeBand.low,
+  uShortBandHigh: zoneConfig.shortGrass.edgeBand.high,
+  uShortBandWeight: zoneConfig.shortGrass.edgeBand.weight,
+  uShortUvScale: zoneConfig.shortGrass.uvScale,
+  uShortTint: new THREE.Vector3(...zoneConfig.shortGrass.tint),
+  uShortWeight: zoneConfig.shortGrass.weight,
+  uShortNormal: zoneConfig.shortGrass.normalScale,
+  uLeafScale: zoneConfig.leaves.scale,
+  uLeafEdge: zoneConfig.leaves.edge,
+  uLeafLow: zoneConfig.leaves.threshold.low,
+  uLeafHigh: zoneConfig.leaves.threshold.high,
+  uLeafBandLow: zoneConfig.leaves.edgeBand.low,
+  uLeafBandHigh: zoneConfig.leaves.edgeBand.high,
+  uLeafBandWeight: zoneConfig.leaves.edgeBand.weight,
+  uLeafSpeckLarge: zoneConfig.leaves.speckScale.large,
+  uLeafSpeckSmall: zoneConfig.leaves.speckScale.small,
+  uLeafDotsLow: zoneConfig.leaves.dots.low,
+  uLeafDotsHigh: zoneConfig.leaves.dots.high,
+  uLeafDirtFade: zoneConfig.leaves.dirtFade,
+  uLeafColorDark: new THREE.Color(zoneConfig.leaves.colors.dark),
+  uLeafColorMid: new THREE.Color(zoneConfig.leaves.colors.mid),
+  uLeafColorHighlight: new THREE.Color(zoneConfig.leaves.colors.highlight),
+  uLeafHighlightLow: zoneConfig.leaves.highlightThreshold.low,
+  uLeafHighlightHigh: zoneConfig.leaves.highlightThreshold.high,
+  uLeafWeight: zoneConfig.leaves.weight,
+  uLeafRoughness: zoneConfig.leaves.roughness,
+  uLeafRoughnessWeight: zoneConfig.leaves.roughnessWeight,
+  uPebbleScale: zoneConfig.pebbles.scale,
+  uPebblePatchScale: zoneConfig.pebbles.patchScale,
+  uPebblePatchLow: zoneConfig.pebbles.patchThreshold.low,
+  uPebblePatchHigh: zoneConfig.pebbles.patchThreshold.high,
+  uPebbleGroundDirt: zoneConfig.pebbles.ground.dirt,
+  uPebbleGroundBare: zoneConfig.pebbles.ground.bareEarth,
+  uPebbleGroundShort: zoneConfig.pebbles.ground.shortGrass,
+  uPebbleCoreLow: zoneConfig.pebbles.core.low,
+  uPebbleCoreHigh: zoneConfig.pebbles.core.high,
+  uPebbleRimLow: zoneConfig.pebbles.rim.low,
+  uPebbleRimHigh: zoneConfig.pebbles.rim.high,
+  uPebbleRimDark: zoneConfig.pebbles.rimDark,
+  uPebbleUvScale: zoneConfig.pebbles.uvScale,
+  uPebbleTint: new THREE.Vector3(...zoneConfig.pebbles.tint),
+  uPebbleWeight: zoneConfig.pebbles.weight,
+  uPebbleRoughness: zoneConfig.pebbles.roughness,
+  uPebbleNormal: zoneConfig.pebbles.normalScale,
+};
+
+/** GLSL declarations for the zone uniforms: numbers become float, vectors and colors become vec3. */
+const ZONE_UNIFORM_DECLARATIONS = Object.entries(zoneValues)
+  .map(([name, value]) => `uniform ${typeof value === 'number' ? 'float' : 'vec3'} ${name};`)
+  .join('\n');
+
+const zoneUniforms = Object.fromEntries(
+  Object.entries(zoneValues).map(([name, value]) => [name, { value }]),
+);
 
 interface TerrainTextureSet {
   color: THREE.Texture;
@@ -26,14 +95,16 @@ interface TerrainMaterialController {
   mode: TerrainRenderMode;
 }
 
+const DEFAULT_MODE: TerrainRenderMode = 'new';
+
 let controller: TerrainMaterialController | null = null;
 let disposed = false;
 /** Mode requested by the URL or the T key, applied as soon as the material is ready. */
-let desiredMode: TerrainRenderMode = 'zone';
+let desiredMode: TerrainRenderMode = DEFAULT_MODE;
 
 function readInitialMode(): TerrainRenderMode {
   const requested = new URLSearchParams(window.location.search).get('terrain');
-  return requested === 'old' || requested === 'zone' || requested === 'new' ? requested : 'zone';
+  return requested === 'old' || requested === 'zone' || requested === 'new' ? requested : DEFAULT_MODE;
 }
 
 function writeModeToUrl(mode: TerrainRenderMode): void {
@@ -180,6 +251,7 @@ function createTerrainPbrMaterial(sets: Record<TerrainTextureKey, TerrainTexture
     uZoneOuter: { value: testZone.outerRadius },
     uZoneWarp: { value: testZone.warp },
     uZoneMode: { value: 1 },
+    ...zoneUniforms,
   };
 
   const material = new THREE.MeshStandardMaterial({
@@ -216,7 +288,7 @@ vTerrainWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`,
         `normal = normalize(mat3(viewMatrix) * normalize(mix(terrainGeoNormal, terrainWorldNormal, terrainBlendAmount)));`,
       );
   };
-  material.customProgramCacheKey = () => 'terrain-pbr-v2';
+  material.customProgramCacheKey = () => 'terrain-pbr-v4';
 
   return { material, mask, uZoneMode: uniforms.uZoneMode };
 }
@@ -251,6 +323,9 @@ uniform float uZoneInner;
 uniform float uZoneOuter;
 uniform float uZoneWarp;
 uniform float uZoneMode;
+
+// Extra ground zones (CONFIG.world.terrainMaterial.zones).
+${ZONE_UNIFORM_DECLARATIONS}
 
 vec3 terrainGeoNormal;
 vec3 terrainWorldNormal;
@@ -315,10 +390,26 @@ vec3 terrainSplat = texture2D(tTerrainMask, terrainP / uMaskExtent + 0.5).rgb;
 // Material weights: slope rock, path dirt, then grass as the remaining surface.
 float terrainEdge = terrainFbm(terrainP * 0.11 + vec2(3.1, 7.4)) - 0.5;
 float terrainBand = 4.0 * terrainSplat.x * (1.0 - terrainSplat.x);
+// Soft, noise-warped dirt edge: the mask fades over about two metres and the shader widens it.
+float terrainDirtNoise = terrainFbm(terrainP * 0.55 + vec2(1.2, 8.8)) - 0.5;
+float terrainDirtWarp = terrainFbm(terrainP * 0.19 + vec2(7.3, 2.6)) - 0.5;
 float terrainDirt = smoothstep(
-  0.05,
-  0.95,
-  terrainSplat.x + (terrainNoise(terrainP * 0.55 + vec2(1.2, 8.8)) - 0.5) * 0.6 * terrainBand
+  0.0,
+  1.0,
+  terrainSplat.x + (terrainDirtNoise * 0.55 + terrainDirtWarp * 0.35) * terrainBand
+);
+// Bare earth patches in the meadow.
+float terrainBare = smoothstep(
+  uBareLow,
+  uBareHigh,
+  terrainFbm(terrainP * uBareScale + vec2(4.6, 9.1)) + terrainEdge * uBareEdge
+);
+terrainDirt = max(terrainDirt, terrainBare * uBareWeight);
+// Short, trampled grass: patches in the meadow and a band along the dirt edges.
+float terrainShortGrass = smoothstep(uShortLow, uShortHigh, terrainFbm(terrainP * uShortScale + vec2(8.4, 3.2)));
+terrainShortGrass = max(
+  terrainShortGrass,
+  smoothstep(uShortBandLow, uShortBandHigh, terrainBand) * uShortBandWeight
 );
 float terrainSlope = length(terrainN.xz) / max(abs(terrainN.y), 0.15);
 float terrainSlopeRock = smoothstep(0.42, 0.95, terrainSlope + terrainEdge * 0.30);
@@ -330,6 +421,37 @@ vec3 terrainW = vec3(
   terrainRock
 );
 terrainW /= (terrainW.x + terrainW.y + terrainW.z + 1e-5);
+
+// Dead leaves: warm speckles on the forest floor and along the dirt edges.
+float terrainLeafPatch = smoothstep(
+  uLeafLow,
+  uLeafHigh,
+  terrainFbm(terrainP * uLeafScale + vec2(5.3, 1.9)) + terrainEdge * uLeafEdge
+);
+terrainLeafPatch = max(
+  terrainLeafPatch,
+  smoothstep(uLeafBandLow, uLeafBandHigh, terrainBand) * uLeafBandWeight
+);
+float terrainLeafSpeck = terrainNoise(terrainP * uLeafSpeckLarge + vec2(1.1, 7.3));
+float terrainLeafSpeck2 = terrainNoise(terrainP * uLeafSpeckSmall + vec2(4.7, 2.2));
+float terrainLeafDots = smoothstep(uLeafDotsLow, uLeafDotsHigh, terrainLeafSpeck * 0.6 + terrainLeafSpeck2 * 0.4);
+float terrainLeaves = terrainLeafPatch * terrainLeafDots * (1.0 - terrainRock) * (1.0 - uLeafDirtFade * terrainDirt);
+
+// Small pebbles: grey dots on dirt, bare earth and short grass, with a dark rim.
+float terrainPebbleNoise = terrainNoise(terrainP * uPebbleScale + vec2(3.3, 8.1));
+float terrainPebblePatch = smoothstep(
+  uPebblePatchLow,
+  uPebblePatchHigh,
+  terrainFbm(terrainP * uPebblePatchScale + vec2(6.1, 2.4))
+);
+float terrainPebbleGround = clamp(
+  terrainDirt * uPebbleGroundDirt + terrainBare * uPebbleGroundBare + terrainShortGrass * uPebbleGroundShort,
+  0.0,
+  1.0
+) * (1.0 - terrainRock);
+float terrainPebbleCore = smoothstep(uPebbleCoreLow, uPebbleCoreHigh, terrainPebbleNoise);
+float terrainPebble = terrainPebbleCore * terrainPebblePatch * terrainPebbleGround;
+float terrainPebbleRim = smoothstep(uPebbleRimLow, uPebbleRimHigh, terrainPebbleNoise) * (1.0 - terrainPebbleCore) * terrainPebblePatch * terrainPebbleGround;
 
 // World-space UVs with a slow domain warp to break texture repetition.
 vec2 terrainWarp = vec2(
@@ -352,6 +474,9 @@ vec3 terrainRockSideU = mix(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), terrainXSi
 
 // Base colors.
 vec3 terrainGrassCol = texture2D(tGrassColor, terrainUvGrass).rgb;
+// Short grass: finer, lighter and drier than the meadow grass.
+vec3 terrainGrassShortCol = texture2D(tGrassColor, terrainUvGrass * uShortUvScale + vec2(0.37, 0.61)).rgb;
+terrainGrassCol = mix(terrainGrassCol, terrainGrassShortCol * uShortTint, terrainShortGrass * uShortWeight);
 vec3 terrainDirtCol = texture2D(tDirtColor, terrainUvDirt).rgb;
 vec3 terrainRockCol = (
   texture2D(tRockColor, terrainUvRockTop).rgb * terrainTopW
@@ -387,6 +512,8 @@ terrainRoughness = clamp(
   0.45,
   0.98
 );
+terrainRoughness = mix(terrainRoughness, uLeafRoughness, terrainLeaves * uLeafRoughnessWeight);
+terrainRoughness = mix(terrainRoughness, uPebbleRoughness, terrainPebble);
 
 // Ambient occlusion used only as a mild crevice darkening.
 float terrainAo =
@@ -400,9 +527,21 @@ terrainNewColor *= terrainBright * mix(1.0, clamp(terrainAo, 0.0, 1.0), uAoStren
 // Soft darkening where objects meet the ground.
 terrainNewColor *= 1.0 - terrainSplat.z * uContactStrength;
 
+// Dead leaves over the ground, then small pebbles with a dark rim.
+vec3 terrainLeafCol = mix(uLeafColorDark, uLeafColorMid, terrainLeafSpeck2);
+terrainLeafCol = mix(
+  terrainLeafCol,
+  uLeafColorHighlight,
+  smoothstep(uLeafHighlightLow, uLeafHighlightHigh, terrainLeafSpeck)
+);
+terrainNewColor = mix(terrainNewColor, terrainLeafCol, terrainLeaves * uLeafWeight);
+vec3 terrainPebbleCol = texture2D(tRockColor, terrainP * uPebbleUvScale + vec2(0.17, 0.43)).rgb * uPebbleTint;
+terrainNewColor *= 1.0 - terrainPebbleRim * uPebbleRimDark;
+terrainNewColor = mix(terrainNewColor, terrainPebbleCol, terrainPebble * uPebbleWeight);
+
 // World-space normals. Grass and dirt use the top projection (U = +X, V = +Z).
 vec3 terrainGrassMap = texture2D(tGrassNormal, terrainUvGrass).xyz * 2.0 - 1.0;
-terrainGrassMap.xy *= uNormalStrength.x;
+terrainGrassMap.xy *= uNormalStrength.x * (1.0 - uShortNormal * terrainShortGrass);
 vec3 terrainGrassN = terrainPerturb(
   terrainGrassMap,
   terrainN,
@@ -442,6 +581,8 @@ vec3 terrainRockN = normalize(terrainRockTopN * terrainTopW + terrainRockSideN *
 terrainWorldNormal = normalize(
   terrainGrassN * terrainW.x + terrainDirtN * terrainW.y + terrainRockN * terrainW.z
 );
+// Pebbles are smooth: their surface follows the ground normal.
+terrainWorldNormal = normalize(mix(terrainWorldNormal, terrainN, terrainPebble * uPebbleNormal));
 
 // Blend old vertex color and new PBR surface with the test-zone factor.
 diffuseColor.rgb = mix(vColor.rgb, terrainNewColor, terrainBlend);

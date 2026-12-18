@@ -5,11 +5,10 @@ import { smoothstep, valueNoise2D } from '../utils/math';
 import { attachTerrainMaterial } from './terrainMaterial';
 import {
   buildHeightfieldData,
-  distanceToPath,
-  distanceToTemple,
-  distanceToTrail,
-  TEMPLE_Z,
+  courtyardDirtMask,
+  pathDirtMask,
   terrainHeight,
+  trailDirtMask,
 } from './terrainData';
 
 const world = CONFIG.world;
@@ -146,10 +145,6 @@ function paintTerrainVertex(
   y: number,
   slope: number,
 ): void {
-  const { halfWidth, startZ } = world.path;
-  const { halfWidth: trailHalfWidth } = world.trail;
-  const { plateauRadius } = world.temple;
-
   // Layered meadow greens with dry patches and darker forest floor.
   const patch = valueNoise2D(x * 0.07 + 3.2, z * 0.07 - 1.4);
   const dryNoise = valueNoise2D(x * 0.2 - 6.1, z * 0.2 + 2.4);
@@ -182,20 +177,10 @@ function paintTerrainVertex(
   color.lerp(GRAVEL, scree * 0.5);
 
   // Dirt only along the real path, with irregular worn edges, not on the cliff behind the temple.
-  const pathMask =
-    smoothstep(TEMPLE_Z - 7.5, TEMPLE_Z - 4.5, z) * (1 - smoothstep(startZ + 2, startZ + 8, z));
-  const pathEdge = halfWidth + (valueNoise2D(x * 0.38 + 4.1, z * 0.38 - 2.3) - 0.5) * 1.2;
-  const dirtBlend =
-    (1 - smoothstep(pathEdge * 0.72, pathEdge + 1.25, distanceToPath(x, z))) * pathMask;
-  color.lerp(DIRT, dirtBlend * 0.85);
+  color.lerp(DIRT, pathDirtMask(x, z) * 0.85);
 
   // Worn dirt along the secondary trail to the viewpoint.
-  const trailEdge = trailHalfWidth + (valueNoise2D(x * 0.45 - 3.3, z * 0.45 + 1.6) - 0.5) * 0.8;
-  const trailDirt =
-    (1 - smoothstep(trailEdge * 0.55, trailEdge + 0.8, distanceToTrail(x, z))) * pathMask;
-  color.lerp(DIRT, trailDirt * 0.8);
+  color.lerp(DIRT, trailDirtMask(x, z) * 0.8);
 
-  const courtyardBlend =
-    1 - smoothstep(plateauRadius - 0.5, plateauRadius + 2.5, distanceToTemple(x, z));
-  color.lerp(COURTYARD, courtyardBlend * 0.5);
+  color.lerp(COURTYARD, courtyardDirtMask(x, z) * 0.5);
 }

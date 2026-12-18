@@ -123,6 +123,63 @@ export function distanceToTrail(x: number, z: number): number {
   return best;
 }
 
+/** Dirt reach of the trail: half-width + edge noise (0.5 m) + edge fade (1.3 m) + safety margin. */
+const TRAIL_DIRT_REACH = world.trail.halfWidth + 2;
+
+const TRAIL_BOUNDS = (() => {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (let i = 0; i <= TRAIL_SEGMENTS; i++) {
+    const point = trailPoint(i / TRAIL_SEGMENTS);
+    minX = Math.min(minX, point.x);
+    maxX = Math.max(maxX, point.x);
+    minZ = Math.min(minZ, point.z);
+    maxZ = Math.max(maxZ, point.z);
+  }
+  return {
+    minX: minX - TRAIL_DIRT_REACH,
+    maxX: maxX + TRAIL_DIRT_REACH,
+    minZ: minZ - TRAIL_DIRT_REACH,
+    maxZ: maxZ + TRAIL_DIRT_REACH,
+  };
+})();
+
+/** Dirt only exists along the path and trail, not on the cliff behind the temple or past the spawn. */
+function pathMaskAt(z: number): number {
+  const { startZ } = world.path;
+  return smoothstep(TEMPLE_Z - 7.5, TEMPLE_Z - 4.5, z) * (1 - smoothstep(startZ + 2, startZ + 8, z));
+}
+
+/** Dirt blend (0..1) of the main path, with soft irregular edges. Shared by the mask and the vertex paint. */
+export function pathDirtMask(x: number, z: number): number {
+  const { halfWidth } = world.path;
+  const pathEdge = halfWidth + (valueNoise2D(x * 0.38 + 4.1, z * 0.38 - 2.3) - 0.5) * 1.6;
+  return (1 - smoothstep(pathEdge * 0.65, pathEdge + 1.6, distanceToPath(x, z))) * pathMaskAt(z);
+}
+
+/** Dirt blend (0..1) of the secondary trail, with soft irregular edges. Shared by the mask and the vertex paint. */
+export function trailDirtMask(x: number, z: number): number {
+  if (
+    x < TRAIL_BOUNDS.minX ||
+    x > TRAIL_BOUNDS.maxX ||
+    z < TRAIL_BOUNDS.minZ ||
+    z > TRAIL_BOUNDS.maxZ
+  ) {
+    return 0;
+  }
+  const { halfWidth } = world.trail;
+  const trailEdge = halfWidth + (valueNoise2D(x * 0.45 - 3.3, z * 0.45 + 1.6) - 0.5) * 1.0;
+  return (1 - smoothstep(trailEdge * 0.5, trailEdge + 1.3, distanceToTrail(x, z))) * pathMaskAt(z);
+}
+
+/** Dirt blend (0..1) of the temple courtyard, with a soft edge. Shared by the mask and the vertex paint. */
+export function courtyardDirtMask(x: number, z: number): number {
+  const { plateauRadius } = world.temple;
+  return 1 - smoothstep(plateauRadius - 1.0, plateauRadius + 4.0, distanceToTemple(x, z));
+}
+
 /**
  * Terrain height before the flat viewpoint terrace is blended in.
  * Layers: rolling valley floor, asymmetric valley sides, local knolls,
