@@ -173,6 +173,7 @@ function createTerrainPbrMaterial(sets: Record<TerrainTextureKey, TerrainTexture
     },
     uRoughnessBase: { value: new THREE.Vector3(roughness.grass, roughness.dirt, roughness.rock) },
     uAoStrength: { value: materialConfig.aoStrength },
+    uContactStrength: { value: materialConfig.contactStrength },
     uMacroStrength: { value: materialConfig.macroStrength },
     uZoneCenter: { value: new THREE.Vector2(testZone.centerX, testZone.centerZ) },
     uZoneInner: { value: testZone.innerRadius },
@@ -243,6 +244,7 @@ uniform vec3 uRockTint;
 uniform vec3 uNormalStrength;
 uniform vec3 uRoughnessBase;
 uniform float uAoStrength;
+uniform float uContactStrength;
 uniform float uMacroStrength;
 uniform vec2 uZoneCenter;
 uniform float uZoneInner;
@@ -307,8 +309,8 @@ float terrainBlend = terrainZoneBlend(terrainP);
 terrainGeoNormal = terrainN;
 terrainBlendAmount = terrainBlend;
 
-// Distribution mask: R dirt, G high-ground rock hint.
-vec2 terrainSplat = texture2D(tTerrainMask, terrainP / uMaskExtent + 0.5).rg;
+// Distribution mask: R dirt, G high-ground rock hint, B contact darkening around object bases.
+vec3 terrainSplat = texture2D(tTerrainMask, terrainP / uMaskExtent + 0.5).rgb;
 
 // Material weights: slope rock, path dirt, then grass as the remaining surface.
 float terrainEdge = terrainFbm(terrainP * 0.11 + vec2(3.1, 7.4)) - 0.5;
@@ -362,6 +364,13 @@ float terrainMacroB = terrainNoise(terrainP * 0.115 + vec2(-3.1, 8.2));
 float terrainBright =
   1.0 + (terrainMacroA - 0.5) * 2.0 * uMacroStrength + (terrainMacroB - 0.5) * uMacroStrength;
 
+// Large-scale meadow variation: dry patches and darker forest floor.
+float terrainDry = smoothstep(0.52, 0.82, terrainMacroA);
+float terrainForest = smoothstep(0.5, 0.8, terrainNoise(terrainP * 0.045 + vec2(11.3, 4.7)));
+vec3 terrainGrassTint = uGrassTint
+  * mix(vec3(1.0), vec3(1.22, 1.06, 0.72), terrainDry)
+  * mix(vec3(1.0), vec3(0.74, 0.84, 0.74), terrainForest);
+
 // Packed data maps: R = ambient occlusion, G = roughness (linear data).
 vec2 terrainGrassOrm = texture2D(tGrassOrm, terrainUvGrass).rg;
 vec2 terrainDirtOrm = texture2D(tDirtOrm, terrainUvDirt).rg;
@@ -384,10 +393,12 @@ float terrainAo =
   terrainW.x * terrainGrassOrm.r + terrainW.y * terrainDirtOrm.r + terrainW.z * terrainRockOrm.r;
 
 vec3 terrainNewColor =
-  terrainGrassCol * uGrassTint * terrainW.x
+  terrainGrassCol * terrainGrassTint * terrainW.x
   + terrainDirtCol * uDirtTint * terrainW.y
   + terrainRockCol * uRockTint * terrainW.z;
 terrainNewColor *= terrainBright * mix(1.0, clamp(terrainAo, 0.0, 1.0), uAoStrength);
+// Soft darkening where objects meet the ground.
+terrainNewColor *= 1.0 - terrainSplat.z * uContactStrength;
 
 // World-space normals. Grass and dirt use the top projection (U = +X, V = +Z).
 vec3 terrainGrassMap = texture2D(tGrassNormal, terrainUvGrass).xyz * 2.0 - 1.0;

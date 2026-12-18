@@ -77,6 +77,7 @@ export const CONFIG = {
       normalStrength: { grass: 1.0, dirt: 1.0, rock: 1.0 },
       roughness: { grass: 0.95, dirt: 0.96, rock: 0.92 },
       aoStrength: 0.35,
+      contactStrength: 0.5,
       macroStrength: 0.14,
       anisotropy: 4,
       // Spatial blend from the old vertex-color look to the new material inside this zone.

@@ -4,6 +4,7 @@ import { createRandom } from '../utils/random';
 import { refreshInstances } from './meshUtils';
 import type { TreeModel, WorldModels } from './modelAssets';
 import { isInsideBounds, terrainHeight } from './terrainData';
+import { addTerrainContact } from './terrainMask';
 
 export interface TreeSpot {
   x: number;
@@ -217,6 +218,7 @@ export function createTrees(physics: Physics, models: WorldModels): THREE.Group 
     const y = terrainHeight(spot.x, spot.z) - 0.08;
     const scale = spot.scale * modelRng.range(0.94, 1.1);
     modelSpots[spot.model].push({ x: spot.x, y, z: spot.z, yaw, scale });
+    addTerrainContact(spot.x, spot.z, modelTree.colliderRadius * scale * 2.2 + 0.5);
     // Boundary walls keep the player inside the bounds: outer background conifers need no collider.
     if (isInsideBounds(spot.x, spot.z, 0)) {
       physics.addCylinder(

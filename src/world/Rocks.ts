@@ -4,6 +4,7 @@ import type { Physics } from '../physics/Physics';
 import { valueNoise2D } from '../utils/math';
 import { createRandom } from '../utils/random';
 import { refreshInstances } from './meshUtils';
+import { addTerrainContact } from './terrainMask';
 import {
   distanceToTemple,
   distanceToTrail,
@@ -255,6 +256,7 @@ export function createRocks(physics: Physics): THREE.Group {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.name = 'Rock';
+    addTerrainContact(spec.x, spec.z, Math.max(spec.scaleX, spec.scaleZ) * 1.25 + 0.3);
     group.add(mesh);
 
     if (spec.collider) {

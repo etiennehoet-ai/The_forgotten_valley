@@ -15,6 +15,25 @@ const world = CONFIG.world;
 /** 512 px over the 240 m visual terrain: about 0.47 m per texel. */
 const MASK_RESOLUTION = 512;
 
+interface TerrainContact {
+  x: number;
+  z: number;
+  radius: number;
+}
+
+/** Soft darkening around object bases (rocks, trunks, flagstones), painted in the mask B channel. */
+const contacts: TerrainContact[] = [];
+
+/** Mask value at the center of a contact disc (0..1, read as darkness by the shader). */
+const CONTACT_STRENGTH = 0.9;
+
+/** Inner fraction of the contact radius where darkening is at full strength. */
+const CONTACT_CORE = 0.45;
+
+export function addTerrainContact(x: number, z: number, radius: number): void {
+  contacts.push({ x, z, radius });
+}
+
 /**
  * Ridge rock only needs a smooth height value, so terrain is sampled on a coarser
  * grid (about 1.9 m per node) and interpolated between nodes. Interpolation error
@@ -80,8 +99,9 @@ function sampleCoarseHeight(heights: Float32Array, ix: number, iz: number): numb
 
 /**
  * Builds the terrain material distribution mask as an RGBA data texture.
- * R = dirt (main path, secondary trail, temple courtyard), G = high-ground rock hint.
- * B and A are unused. Values follow the same rules as the vertex paint, so both renders stay aligned.
+ * R = dirt (main path, secondary trail, temple courtyard), G = high-ground rock hint,
+ * B = contact darkening around object bases. A is unused.
+ * Values follow the same rules as the vertex paint, so both renders stay aligned.
  */
 export function createTerrainMask(): THREE.DataTexture {
   const extent = world.terrain.visualSize;
@@ -137,6 +157,27 @@ export function createTerrainMask(): THREE.DataTexture {
       data[offset++] = Math.round(ridgeRock * 255);
       data[offset++] = 0;
       data[offset++] = 255;
+    }
+  }
+
+  // Contact shading in B: rasterize a soft disc per object base, keeping the strongest value.
+  const texel = extent / MASK_RESOLUTION;
+  for (const contact of contacts) {
+    const center = (extent / 2) / texel - 0.5;
+    const minX = Math.max(0, Math.floor(center + (contact.x - contact.radius) / texel));
+    const maxX = Math.min(MASK_RESOLUTION - 1, Math.ceil(center + (contact.x + contact.radius) / texel));
+    const minZ = Math.max(0, Math.floor(center + (contact.z - contact.radius) / texel));
+    const maxZ = Math.min(MASK_RESOLUTION - 1, Math.ceil(center + (contact.z + contact.radius) / texel));
+    for (let iz = minZ; iz <= maxZ; iz++) {
+      const z = ((iz + 0.5) / MASK_RESOLUTION - 0.5) * extent;
+      for (let ix = minX; ix <= maxX; ix++) {
+        const x = ((ix + 0.5) / MASK_RESOLUTION - 0.5) * extent;
+        const distance = Math.hypot(x - contact.x, z - contact.z);
+        if (distance >= contact.radius) continue;
+        const shade = CONTACT_STRENGTH * smoothstep(contact.radius, contact.radius * CONTACT_CORE, distance);
+        const index = (iz * MASK_RESOLUTION + ix) * 4 + 2;
+        data[index] = Math.max(data[index], Math.round(shade * 255));
+      }
     }
   }
 

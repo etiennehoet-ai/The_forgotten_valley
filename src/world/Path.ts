@@ -3,6 +3,7 @@ import { CONFIG } from '../config';
 import { valueNoise2D } from '../utils/math';
 import { createRandom, type SeededRandom } from '../utils/random';
 import { refreshInstances } from './meshUtils';
+import { addTerrainContact } from './terrainMask';
 import { distanceToViewpoint, pathCenterX, terrainHeight, trailPoint } from './terrainData';
 
 interface StoneSpec {
@@ -50,18 +51,15 @@ export function createPath(): THREE.Group {
   };
 
   const mainRng = createRandom(7319);
-  const mainStones = buildStoneMesh(
-    'Flagstones',
-    buildMainStones(mainRng),
-    mainRng,
-    geometry,
-    material,
-    stoneLook,
-  );
+  const mainSpecs = buildMainStones(mainRng);
+  addStoneContacts(mainSpecs);
+  const mainStones = buildStoneMesh('Flagstones', mainSpecs, mainRng, geometry, material, stoneLook);
   const trailRng = createRandom(8807);
+  const trailSpecs = buildTrailStones(trailRng);
+  addStoneContacts(trailSpecs);
   const trailStones = buildStoneMesh(
     'TrailStones',
-    buildTrailStones(trailRng),
+    trailSpecs,
     trailRng,
     geometry,
     material,
@@ -79,6 +77,13 @@ export function createPath(): THREE.Group {
 
   group.add(mainStones, trailStones, pebbles);
   return group;
+}
+
+/** Soft ground darkening around each stone base (dalles du chemin et du sentier). */
+function addStoneContacts(specs: readonly StoneSpec[]): void {
+  for (const spec of specs) {
+    addTerrainContact(spec.x, spec.z, Math.max(spec.sx, spec.sz) * 0.5 + 0.22);
+  }
 }
 
 function buildStoneMesh(
